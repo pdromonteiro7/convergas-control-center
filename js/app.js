@@ -9585,7 +9585,7 @@
       for (let i = 0; i < pares.length; i++) {
         const [c, f] = pares[i]; const row = $(`.imp-r[data-i="${i}"]`, card); row.classList.add('run');
         let res = false;
-        if (f.size <= 12 * 1024 * 1024) { try { res = await Store.files.put(c.id, f, { name: f.name, type: 'application/pdf', size: f.size }); } catch (e) { res = false; } }
+        if (f.size <= CERT_MAX_MB * 1048576) { try { res = await Store.files.put(c.id, f, { name: f.name, type: 'application/pdf', size: f.size }); } catch (e) { res = false; } }
         if (res) { Store.update('certificates', c.id, { fileName: f.name, fileType: 'application/pdf', fileSize: f.size }); ok++; } else falha++;
         row.classList.remove('run'); row.classList.add(res ? 'ok' : 'err'); $('.imp-st', row).innerHTML = ic(res ? 'check' : 'alert'); Icons.apply(row);
       }
@@ -9593,6 +9593,7 @@
       const cx = $('.modal-foot .btn.ghost', card); if (cx) cx.remove(); go2.outerHTML = `<button class="btn primary" data-close>${ic('check')}Concluir</button>`; $$('[data-close]', card).forEach((b) => (b.onclick = () => { closeModal(); refreshPage(); })); Icons.apply(card);
     };
   }
+  const CERT_MAX_MB = 50; // limite do Supabase por arquivo
   function formCert(c) {
     const editing = !!(c && c.id); c = c || {};
     let pickedFile = null;
@@ -9628,16 +9629,20 @@
     $('#saveBtn', card).onclick = async () => {
       const d = readForm(card);
       if (!d.name) return toast('Informe o nome do certificado', 'warn');
+      if (pickedFile && pickedFile.size > CERT_MAX_MB * 1048576) return toast(`PDF muito grande (${pvKb(pickedFile.size)}). O limite é ${CERT_MAX_MB} MB — comprima o arquivo e tente de novo`, 'warn');
+      const sv = $('#saveBtn', card); sv.disabled = true;
       const rec = { name: d.name, type: d.type, number: d.number, process: d.process, serial: d.serial, intervalDays: d.intervalDays, issueDate: d.issueDate, expiryDate: d.expiryDate, lab: d.lab, notes: d.notes };
       if (editing) { rec.fileName = c.fileName || ''; rec.fileType = c.fileType || ''; rec.fileSize = c.fileSize || 0; }
-      const saved = editing ? Store.update('certificates', c.id, rec) : Store.add('certificates', rec);
+      const id = editing ? c.id : Store.uid('ce');
+      let nuvem = true;
       if (pickedFile) {
-        if (pickedFile.size > 12 * 1024 * 1024) { toast('PDF muito grande (máx 12 MB)', 'warn'); }
-        else {
-          try { const nuvem = await Store.files.put(saved.id, pickedFile, { name: pickedFile.name, type: pickedFile.type, size: pickedFile.size }); if (!nuvem) toast('O PDF não subiu agora (conexão). Ele fica guardado e o sistema reenvia sozinho', 'warn'); Store.update('certificates', saved.id, { fileName: pickedFile.name, fileType: pickedFile.type || 'application/pdf', fileSize: pickedFile.size }); }
-          catch (e) { toast('Falha ao salvar o arquivo', 'warn'); }
-        }
+        // 1º sobe o arquivo, depois grava o certificado UMA vez já com o vínculo (antes eram duas gravações e uma podia apagar a outra)
+        sv.innerHTML = `${ic('refresh')}Enviando PDF…`; Icons.apply(sv);
+        try { nuvem = await Store.files.put(id, pickedFile, { name: pickedFile.name, type: pickedFile.type || 'application/pdf', size: pickedFile.size }); } catch (e) { nuvem = false; }
+        Object.assign(rec, { fileName: pickedFile.name, fileType: pickedFile.type || 'application/pdf', fileSize: pickedFile.size });
       }
+      if (editing) Store.update('certificates', c.id, rec); else Store.add('certificates', { id, ...rec });
+      if (!nuvem) toast('O PDF não subiu agora. Ele ficou guardado e o sistema reenvia sozinho', 'warn');
       toast(editing ? 'Certificado atualizado' : 'Certificado adicionado'); afterSave();
     };
   }

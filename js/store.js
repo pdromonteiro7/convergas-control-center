@@ -955,7 +955,15 @@
         const local = Array.isArray(data[coll]) ? data[coll] : [];
         if (coll === 'certificates') {
           // certificados são conteúdo curado (fonte = nuvem): a nuvem vence por inteiro.
-          if (rows.length) { if (JSON.stringify(rows) !== JSON.stringify(local)) { data[coll] = rows; changed = true; } }
+          // ...exceto alterações feitas aqui que a nuvem ainda não confirmou (ex.: o vínculo do PDF): essas vencem e são reenviadas
+          if (rows.length) {
+            if (!data._pend) data._pend = {};
+            const byIdC = new Map(local.map((it) => [it && it.id, it])); const ids = new Set(rows.map((r) => r.id));
+            let rs = rows.map((r) => { const k = pendKey(coll, r.id); const l = byIdC.get(r.id); if (data._pend[k] && l) { window.Cloud.pushItem(coll, l).then((ok) => { if (ok !== false) { delete data._pend[k]; persist(); } }).catch(() => {}); return l; } return r; });
+            local.forEach((l) => { if (l && l.id && !ids.has(l.id) && data._pend[pendKey(coll, l.id)]) { rs.push(l); window.Cloud.pushItem(coll, l).then((ok) => { if (ok !== false) { delete data._pend[pendKey(coll, l.id)]; persist(); } }).catch(() => {}); } });
+            if (data._del) rs = rs.filter((r) => !data._del[pendKey(coll, r.id)]);
+            if (JSON.stringify(rs) !== JSON.stringify(local)) { data[coll] = rs; changed = true; }
+          }
           else if (local.length) { local.forEach((it) => window.Cloud.pushItem(coll, it).catch(() => {})); }
           continue;
         }
