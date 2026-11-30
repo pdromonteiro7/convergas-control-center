@@ -125,7 +125,10 @@
     },
 
     /* ---------- arquivos (PDFs) no bucket `files` ---------- */
-    filePath(entity, id, field, name) { return `${entity}/${id}/${field}/${name}`; },
+    // o Supabase só aceita certos caracteres no caminho (acentos, º, ª etc. dão "Invalid key"):
+    // o nome mostrado continua o original; só o caminho no bucket é normalizado
+    safeName(name) { return String(name || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^\w!\-.*'() &$@=;:+,?]/g, '_'); },
+    filePath(entity, id, field, name) { return `${entity}/${id}/${field}/${this.safeName(name)}`; },
     filePublicUrl(entity, id, field, name) {
       if (!SB || !name) return '';
       const { data } = SB.storage.from('files').getPublicUrl(this.filePath(entity, id, field, name));
@@ -169,18 +172,20 @@
     /* ---------- bucket privado `rhdocs` (documentos de colaboradores; só o RH lê) ---------- */
     async privAdd(path, file) {
       if (!SB || !file) return false;
+      path = path.split('/').map((s) => this.safeName(s)).join('/');
       const { error } = await SB.storage.from('rhdocs').upload(path, file, { upsert: true, contentType: file.type || 'application/octet-stream' });
       if (error) throw error;
       return true;
     },
     async privGet(path) {
       if (!SB || !path) return null;
+      path = path.split('/').map((s) => this.safeName(s)).join('/');
       try { const { data, error } = await SB.storage.from('rhdocs').download(path); if (!error && data && data.size) return data; } catch (e) {}
       return null;
     },
     async privDel(path) {
       if (!SB || !path) return false;
-      const { error } = await SB.storage.from('rhdocs').remove([path]);
+      const { error } = await SB.storage.from('rhdocs').remove([path.split('/').map((s) => this.safeName(s)).join('/')]);
       if (error) throw error;
       return true;
     },

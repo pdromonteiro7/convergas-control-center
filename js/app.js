@@ -1411,6 +1411,27 @@
     rnc: 'RNC (Qualidade)', d8: '8D / relatório de análise', verificacao: 'Evidência de eficácia',
   };
   const PV_MAX_MB = 15;
+  const NUV_Q = 'cc_nuvem_fila';
+  const nuvemLer = () => { try { return JSON.parse(localStorage.getItem(NUV_Q) || '[]'); } catch (e) { return []; } };
+  const nuvemGravar = (q) => { try { localStorage.setItem(NUV_Q, JSON.stringify(q)); } catch (e) {} };
+  // item: { k: 'pub' (bucket files: e/id/f) | 'priv' (bucket rhdocs: path), blobId, name, type }
+  function nuvemFila(it) { nuvemGravar(nuvemLer().filter((x) => x.blobId !== it.blobId).concat([it])); }
+  let nuvemRodando = false;
+  async function nuvemReenviar() {
+    if (nuvemRodando || !(window.Cloud && window.Cloud.ok)) return 0; nuvemRodando = true; let n = 0;
+    try {
+      const feitos = new Set();
+      for (const it of nuvemLer()) {
+        const rec = await Store.blobs.get(it.blobId); if (!rec || !rec.blob) { feitos.add(it.blobId); continue; }
+        const f = new File([rec.blob], it.name, { type: it.type || 'application/octet-stream' });
+        try { if (it.k === 'priv') await window.Cloud.privAdd(it.path, f); else await window.Cloud.addFile(it.e, it.id, it.f, f); feitos.add(it.blobId); n++; } catch (e) {}
+      }
+      nuvemGravar(nuvemLer().filter((x) => !feitos.has(x.blobId)));
+      try { if (Store.files.reenviar) n += await Store.files.reenviar(); } catch (e) {}
+    } finally { nuvemRodando = false; }
+    if (n) toast(`${n} arquivo${n > 1 ? 's' : ''} pendente${n > 1 ? 's' : ''} enviado${n > 1 ? 's' : ''} para a nuvem`, 'info');
+    return n;
+  }
 
   let pvCurrentId = null;
   try { pvCurrentId = sessionStorage.getItem('pv_current') || null; } catch (e) {}
@@ -1509,7 +1530,8 @@
       const id = Store.uid('ax');
       const cloudName = id + '__' + f.name.replace(/[^\w.\-]+/g, '_');
       await Store.blobs.put(id, f, { name: f.name, type: f.type, size: f.size });
-      try { if (window.Cloud && window.Cloud.ok) await window.Cloud.addFile('pvChamados', ch.id, grupo, new File([f], cloudName, { type: f.type || 'application/octet-stream' })); } catch (e) {}
+      let okN = false; try { if (window.Cloud && window.Cloud.ok) { await window.Cloud.addFile('pvChamados', ch.id, grupo, new File([f], cloudName, { type: f.type || 'application/octet-stream' })); okN = true; } } catch (e) {}
+      if (!okN) nuvemFila({ k: 'pub', e: 'pvChamados', id: ch.id, f: grupo, blobId: id, name: cloudName, type: f.type || '' });
       metas.push({ id, grupo, name: f.name, cloudName, type: f.type || '', size: f.size, at: pvNow(), by: pvMe() || 'Usuário' });
     }
     if (!metas.length) return 0;
@@ -2274,7 +2296,7 @@
         const sv = $('#saveBtn', card); sv.disabled = true; if (DW.temArquivos()) { sv.innerHTML = `${ic('refresh')}Enviando…`; Icons.apply(sv); }
         falhou = await DW.salvar(saved.id, { contrato: { modelo: d.contrato } });
       }
-      toast((editing ? 'Colaborador atualizado' : 'Colaborador cadastrado') + (falhou ? ` · ${falhou} arquivo(s) ficaram só neste navegador` : ''), falhou ? 'warn' : undefined); closeModal();
+      toast((editing ? 'Colaborador atualizado' : 'Colaborador cadastrado') + (falhou ? ` · ${falhou} arquivo(s) não subiram agora; o sistema reenvia sozinho` : ''), falhou ? 'warn' : undefined); closeModal();
       if (onDone) onDone(saved); else go(currentRoute);
     };
   }
@@ -2819,7 +2841,7 @@
       const fid = Store.uid('rd'); const cloudName = fid + '__' + f.name.replace(/[^\w.\-]+/g, '_');
       try { await Store.blobs.put(fid, f, { name: f.name, type: f.type, size: f.size }); } catch (e) {}
       let ok = false; try { if (window.Cloud && window.Cloud.ok && window.Cloud.privAdd) { await window.Cloud.privAdd(`${id}/${tipo}/${cloudName}`, new File([f], cloudName, { type: f.type || 'application/octet-stream' })); ok = true; } } catch (e) { console.warn('rhdocs', e); }
-      if (!ok) falhou++;
+      if (!ok) { falhou++; nuvemFila({ k: 'priv', path: `${id}/${tipo}/${cloudName}`, blobId: fid, name: cloudName, type: f.type || '' }); }
       out.push({ id: fid, name: f.name, cloudName, type: f.type || '', size: f.size, em: new Date().toISOString() });
     }
     return { out, falhou };
@@ -2935,7 +2957,7 @@
       if (!W.mudou() && !(ct && modelo !== (s.x.modelo || ''))) { closeModal(); if (onDone) onDone(); return; }
       sv.disabled = true; if (W.temArquivos()) { sv.innerHTML = `${ic('refresh')}Enviando…`; Icons.apply(sv); }
       const falhou = await W.salvar(u.id, tipo === 'contrato' ? { contrato: { modelo } } : {});
-      toast(falhou ? `${T.l} salvo · ${falhou} arquivo(s) ficaram só neste navegador` : `${T.l} atualizado`, falhou ? 'warn' : undefined);
+      toast(falhou ? `${T.l} salvo · ${falhou} arquivo(s) não subiram agora; o sistema reenvia sozinho` : `${T.l} atualizado`, falhou ? 'warn' : undefined);
       closeModal(); if (onDone) onDone();
     };
   }
@@ -3609,12 +3631,12 @@
         const id = Store.uid('ef'); const cloudName = id + '__' + f.name.replace(/[^\w.\-]+/g, '_');
         await Store.blobs.put(id, f, { name: f.name, type: f.type, size: f.size });
         let ok = false; try { if (window.Cloud && window.Cloud.ok) { await window.Cloud.addFile('engProjetos', p.id, modo, new File([f], cloudName, { type: f.type || 'application/octet-stream' })); ok = true; } } catch (e) {}
-        if (!ok) falhou++;
+        if (!ok) { falhou++; nuvemFila({ k: 'pub', e: 'engProjetos', id: p.id, f: modo, blobId: id, name: cloudName, type: f.type || '' }); }
         arquivos.push({ id, name: f.name, cloudName, type: f.type || '', size: f.size });
       }
       const doc = { id: docId, tipo: modo, numero, data, descricao: val('descricao'), arquivos, por: (typeof pvMe === 'function' && pvMe()) || '', em: new Date().toISOString() };
       Store.update('engProjetos', p.id, { docs: (cur.docs || []).concat([doc]) });
-      toast(falhou ? `${ENG_DOC[modo].l} salva · ${falhou} arquivo(s) ficaram só neste navegador` : `${ENG_DOC[modo].l} ${numero} registrada`, falhou ? 'warn' : undefined);
+      toast(falhou ? `${ENG_DOC[modo].l} salva · ${falhou} arquivo(s) não subiram agora; o sistema reenvia sozinho` : `${ENG_DOC[modo].l} ${numero} registrada`, falhou ? 'warn' : undefined);
       engAberto = p.id; go(currentRoute);
     };
     $$('[data-open]', host).forEach((b) => (b.onclick = async () => {
@@ -5125,7 +5147,7 @@
       const validade = t.validadeMeses ? rhAddMeses(d.data, t.validadeMeses) : '';
       pres.forEach((id) => Store.add('rhTreinoReg', { treinoId: t.id, colaboradorId: id, data: d.data, validade, instrutor: tu.instrutor, cargaHoras: tu.cargaHoras || t.cargaHoras, eficacia: d.eficacia, turmaId: tu.id }));
       Store.update('rhTurmas', tu.id, { status: 'realizada', data: d.data, presentes: Array.from(pres), faltas: (tu.convocados || []).filter((id) => !pres.has(id)), realizadaEm: new Date().toISOString() });
-      closeModal(); toast(`Turma concluída · ${pres.size} participante${pres.size > 1 ? 's' : ''}${falhou ? ` · ${falhou} arquivo(s) ficaram só neste navegador` : ''}`, falhou ? 'warn' : undefined); if (done) done();
+      closeModal(); toast(`Turma concluída · ${pres.size} participante${pres.size > 1 ? 's' : ''}${falhou ? ` · ${falhou} arquivo(s) não subiram agora; o sistema reenvia sozinho` : ''}`, falhou ? 'warn' : undefined); if (done) done();
     };
   }
   // lista de presença assinada: bucket privado (contém CPF e assinaturas)
@@ -5135,7 +5157,7 @@
       const fid = Store.uid('tl'); const cloudName = fid + '__' + f.name.replace(/[^\w.\-]+/g, '_');
       try { await Store.blobs.put(fid, f, { name: f.name, type: f.type, size: f.size }); } catch (e) {}
       let ok = false; try { if (window.Cloud && window.Cloud.ok && window.Cloud.privAdd) { await window.Cloud.privAdd(`turmas/${tid}/${cloudName}`, new File([f], cloudName, { type: f.type || 'application/octet-stream' })); ok = true; } } catch (e) { console.warn('lista', e); }
-      if (!ok) falhou++;
+      if (!ok) { falhou++; nuvemFila({ k: 'priv', path: `turmas/${tid}/${cloudName}`, blobId: fid, name: cloudName, type: f.type || '' }); }
       out.push({ id: fid, name: f.name, cloudName, type: f.type || '', size: f.size, em: new Date().toISOString(), por: (typeof pvMe === 'function' && pvMe()) || '' });
     }
     const cur = Store.find('rhTurmas', tid); Store.update('rhTurmas', tid, { listaAssinada: (cur.listaAssinada || []).concat(out) });
@@ -5204,7 +5226,7 @@
     const inp = $('.tq-doc input', card);
     if (inp) inp.onchange = async () => { const fs = Array.from(inp.files || []).filter((f) => f.size <= PV_MAX_MB * 1048576); if (!fs.length) return toast(`Arquivo acima de ${PV_MAX_MB} MB`, 'warn');
       const lb = inp.closest('.rdc-add'); lb.classList.add('busy'); $('b', lb).textContent = 'Enviando…';
-      const falhou = await rhTurmaAnexar(tu.id, fs); toast(falhou ? `${falhou} arquivo(s) ficaram só neste navegador` : 'Lista assinada anexada', falhou ? 'warn' : undefined); reabre(); };
+      const falhou = await rhTurmaAnexar(tu.id, fs); toast(falhou ? `${falhou} arquivo(s) não subiram agora; o sistema reenvia sozinho` : 'Lista assinada anexada', falhou ? 'warn' : undefined); reabre(); };
   }
 
   /* ---------- perfil do treinamento ---------- */
@@ -5642,7 +5664,7 @@
           const c = rhCargo(d.cargoId);
           const p = Store.add('team', { name: d.name, email: (d.email || '').toLowerCase(), celular: d.celular, ramal: d.ramal, aniversario: d.aniversario, sexo: d.sexo, sector: d.sector || (c && c.setor) || '', cargoId: d.cargoId, role: c ? c.nome : '', gestorId: d.gestorId, contrato: d.contrato || 'CLT', admissao: d.admissao, cnhValidade: d.cnhValidade, situacao: 'ativo', vpn: false, engServer: false, machineId: '' });
           pid = p.id; rhSetCpf(pid, d.cpf);
-          if (DWa && DWa.mudou() && !DWa.erro()) DWa.salvar(pid, { contrato: { modelo: d.contrato || 'CLT' } }).then((f) => { if (f) toast(`${f} arquivo(s) ficaram só neste navegador`, 'warn'); });
+          if (DWa && DWa.mudou() && !DWa.erro()) DWa.salvar(pid, { contrato: { modelo: d.contrato || 'CLT' } }).then((f) => { if (f) toast(`${f} arquivo(s) não subiram agora; o sistema reenvia sozinho`, 'warn'); });
           Store.add('rhMovs', { tipo: 'admissao', colaboradorId: pid, nome: d.name, data: d.admissao, checklist, status, criadoEm: new Date().toISOString() });
         } else {
           Store.add('rhMovs', { tipo: 'desligamento', colaboradorId: pid, nome: rhNome(pid), data: d.data, motivo: d.motivo, aviso: d.aviso, obs: d.obs, checklist, status, criadoEm: new Date().toISOString() });
@@ -9612,7 +9634,7 @@
       if (pickedFile) {
         if (pickedFile.size > 12 * 1024 * 1024) { toast('PDF muito grande (máx 12 MB)', 'warn'); }
         else {
-          try { const nuvem = await Store.files.put(saved.id, pickedFile, { name: pickedFile.name, type: pickedFile.type, size: pickedFile.size }); if (!nuvem) toast('PDF salvo só neste navegador: falha ao enviar para a nuvem', 'warn'); Store.update('certificates', saved.id, { fileName: pickedFile.name, fileType: pickedFile.type || 'application/pdf', fileSize: pickedFile.size }); }
+          try { const nuvem = await Store.files.put(saved.id, pickedFile, { name: pickedFile.name, type: pickedFile.type, size: pickedFile.size }); if (!nuvem) toast('O PDF não subiu agora (conexão). Ele fica guardado e o sistema reenvia sozinho', 'warn'); Store.update('certificates', saved.id, { fileName: pickedFile.name, fileType: pickedFile.type || 'application/pdf', fileSize: pickedFile.size }); }
           catch (e) { toast('Falha ao salvar o arquivo', 'warn'); }
         }
       }
@@ -11868,4 +11890,8 @@ void main(){
   // já baixa o 3D da planta enquanto a pessoa faz login (só em telas grandes, onde a planta aparece)
   try { if (innerWidth >= 1180) setTimeout(() => campusLoad(), 300); } catch (e) {}
   if (window.CCAuth) CCAuth.start().then(boot); else boot();
+  // arquivos que não subiram (sem conexão, nome recusado etc.) são reenviados sozinhos
+  setTimeout(() => nuvemReenviar().catch(() => {}), 8000);
+  setInterval(() => { if (nuvemLer().length || (Store.files && Store.files._fila && Store.files._fila('__', false).length)) nuvemReenviar().catch(() => {}); }, 90000);
+  window.addEventListener('online', () => setTimeout(() => nuvemReenviar().catch(() => {}), 2000));
 })();

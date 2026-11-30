@@ -844,10 +844,34 @@
         if (window.Cloud && window.Cloud.ok && meta.name) {
           const file = (blob instanceof File && blob.name === meta.name) ? blob : new File([blob], meta.name, { type: meta.type || 'application/pdf' });
           await window.Cloud.uploadFile('certificates', id, 'pdf', file);
+          Store.files._fila(id, false);
           return true;
         }
-      } catch (e) { return false; }
-      return !(window.Cloud && window.Cloud.ok);
+      } catch (e) { console.warn('[files] envio falhou', id, e && e.message); }
+      // não chegou na nuvem: fica na fila e é reenviado automaticamente
+      Store.files._fila(id, true);
+      return false;
+    },
+    _fila(id, add) {
+      let q = []; try { q = JSON.parse(localStorage.getItem('cc_files_fila') || '[]'); } catch (e) {}
+      q = q.filter((x) => x !== id); if (add) q.push(id);
+      try { localStorage.setItem('cc_files_fila', JSON.stringify(q)); } catch (e) {}
+      return q;
+    },
+    // reenvia PDFs que ficaram só neste navegador (fila + nomes que a nuvem recusava, ex.: com acento)
+    async reenviar() {
+      if (!(window.Cloud && window.Cloud.ok)) return 0;
+      const fila = Store.files._fila('__', false);
+      const ruins = (data.certificates || []).filter((c) => c.fileName && /[^\w!\-.*'() &$@=;:+,?]/.test(c.fileName)).map((c) => c.id);
+      const ids = [...new Set(fila.concat(ruins))]; let n = 0;
+      for (const id of ids) {
+        const rec = await idbGet(id).catch(() => null);
+        if (!rec || !rec.blob || !rec.blob.size) { if (!ruins.includes(id)) Store.files._fila(id, false); continue; }
+        const cert = (data.certificates || []).find((c) => c.id === id); const nome = (rec.meta && rec.meta.name) || (cert && cert.fileName) || 'certificado.pdf';
+        if (ruins.includes(id) && !fila.includes(id)) { try { const ja = await window.Cloud.listFiles('certificates', id, 'pdf'); if (ja.includes(window.Cloud.safeName(nome))) continue; } catch (e) {} }
+        try { await window.Cloud.uploadFile('certificates', id, 'pdf', new File([rec.blob], nome, { type: (rec.meta && rec.meta.type) || 'application/pdf' })); Store.files._fila(id, false); n++; } catch (e) {}
+      }
+      return n;
     },
     async get(id) {
       const cert = (data.certificates || []).find((c) => c.id === id);
