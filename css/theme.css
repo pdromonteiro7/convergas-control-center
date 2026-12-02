@@ -4097,3 +4097,7 @@ body.cc-ro [data-ck], body.cc-ro .rh-dev-i, body.cc-ro .rh-chk-i { pointer-event
 .ri-kbar i { display: block; height: 100%; border-radius: 4px; background: var(--c); }
 .ri-cel { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; } .ri-cel i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
 @media (max-width: 560px) { .ri-tipos { grid-template-columns: 1fr; } .ri-k { grid-template-columns: 36px minmax(0, 1fr); } .ri-k > .badge { grid-column: 2; justify-self: start; } }
+.ri-hd { display: inline-flex; align-items: center; gap: 8px; }
+.ri-k.go { cursor: pointer; transition: border-color .2s, transform .2s, box-shadow .2s; }
+.ri-k.go:hover, .ri-k.go:focus-visible { outline: none; border-color: color-mix(in srgb, var(--k) 55%, transparent); transform: translateY(-1px); box-shadow: 0 10px 26px -18px var(--k); }
+.ri-k.go::after { content: '+'; grid-column: 3; justify-self: end; display: none; }
