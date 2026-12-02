@@ -10570,6 +10570,30 @@
     primeira(area) { const it = []; navGroups(area).forEach((g) => g.items.forEach((x) => it.push(x.r))); return it.includes(AREA_HOME[area]) ? AREA_HOME[area] : it[0] || null; },
   };
   window.CCPerm = Perm;
+
+  /* ---------- somente leitura: some qualquer ação de gravar (página e janelas) ----------
+     A gravação já é barrada no Store e no banco; aqui o objetivo é a pessoa nem ver o botão.
+     Vale para todo botão novo também: basta o texto ou o título começar com um verbo de gravação. */
+  const RO_VERBO = /^(salvar|editar|excluir|apagar|remover|novo|nova|novos|adicionar|cadastrar|registrar|lan[cç]ar|finalizar|iniciar|concluir|anexar|importar|programar|renovar|desligar|desligamento|admiss[aã]o|gerar|criar|incluir|duplicar|arquivar|reabrir|encerrar|aprovar|reprovar|enviar|cancelar \S|movimentar|fazer|comentar|trazer|tirar|ocupar|desocupar|levantar|triar|atualizar|substituir|usar sugest|marcar|convocados|anular|transferir|vincular|desvincular|abrir rnc|abrir eco|rnc$|eco$|responder|liberar|resetar|redefinir|trocar|alterar|definir|configurar|carregar|restaurar|mover|boneco|treinamento$|\+)/i;
+  const RO_ATTR = '[data-edit],[data-del],[data-renew],[data-rm],[data-rx],[data-anul],[data-lanc],[data-editp],[data-delset],[data-ed],[data-sai],[data-ret],[data-link],[data-status],#saveBtn,#delBtn,.mini-btn.danger,.mini-btn.renew';
+  const roAlvo = (el) => {
+    if (el.closest('.ro-ok, #topbar, .topbar, #nav, .mnav, .msheet, .tb-user, .um-pop, #homeScreen, .pvf-tabs, .pvf')) return false;
+    if (el.matches('[data-close]')) return false;
+    if (el.matches(RO_ATTR)) return true;
+    const tx = String(el.innerText || el.textContent || '').replace(/\s+/g, ' ').trim();
+    const ti = String(el.getAttribute('title') || el.getAttribute('aria-label') || '').trim();
+    return RO_VERBO.test(tx) || RO_VERBO.test(ti);
+  };
+  function roVarrer(root) {
+    if (!Perm.on() || Perm.admin() || !document.body.classList.contains('cc-ro')) return;
+    const r = root && root.querySelectorAll ? root : document;
+    const els = Array.from(r.querySelectorAll('button, a.btn, label.btn, label.file-drop, label.rdc-add, label.eng-drop, .rdc-doc[role="button"]'));
+    if (r.matches && r.matches('button, a.btn, label.btn')) els.push(r);
+    els.forEach((el) => { if (!el.classList.contains('ro-off') && roAlvo(el)) { el.classList.add('ro-off'); if ('disabled' in el) el.disabled = true; } });
+  }
+  window.ccRoVarrer = roVarrer;
+  new MutationObserver((ms) => { if (!document.body.classList.contains('cc-ro')) return; for (const m of ms) for (const n of m.addedNodes) if (n.nodeType === 1) roVarrer(n.parentNode || n); })
+    .observe(document.body, { childList: true, subtree: true });
   const navGroups = (area) => ((NAV[area] || {}).groups || []).map((g) => ({ ...g, items: g.items.filter((it) => Perm.aba(it.r) !== 'nenhum') })).filter((g) => g.items.length);
   // gravação sem permissão: não salva e avisa (uma vez a cada poucos segundos)
   let semPermT = 0;
@@ -10660,6 +10684,9 @@
       if (alt && alt !== route) { toast('Você não tem acesso a essa aba', 'warn'); route = alt; }
       else { toast('Você não tem acesso a essa área', 'warn'); goHome(); return; }
     }
+    // telas de cadastro não abrem para quem só visualiza
+    const RO_CRIAR = { 'pv-novo': 'pv-chamados', 'rh-mov-novo': 'rh-movs' };
+    if (RO_CRIAR[route] && Perm.aba(route) === 'ver') { toast('Você só tem permissão para visualizar aqui', 'warn'); route = RO_CRIAR[route]; }
     navhTrack(route); NAVH.lastCtx = navCtx(route);
     const ro = Perm.aba(route) === 'ver';
     document.body.classList.toggle('cc-ro', ro);

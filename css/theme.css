@@ -4068,3 +4068,7 @@ html.th-sw *, html.th-sw *::before, html.th-sw *::after { transition: none !impo
   .modal-card.tq-modal .modal-foot .btn.primary { flex-basis: 100%; order: 9; }
 }
 .eng-fc .rdc-op { display: inline-flex; align-items: center; gap: 6px; color: var(--text-2); } .eng-fc .rdc-op svg { color: var(--accent); }
+
+/* somente leitura: ações de gravar escondidas (ver roVarrer em app.js) */
+body.cc-ro .ro-off { display: none !important; }
+body.cc-ro [data-ck], body.cc-ro .rh-dev-i, body.cc-ro .rh-chk-i { pointer-events: none; }
