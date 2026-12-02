@@ -2128,7 +2128,7 @@
      ===================================================================== */
   const RH_COR = '#FB923C';
   const RH_SIT = { ativo: { cls: 'ok', label: 'Ativo' }, experiencia: { cls: 'info', label: 'Em experiência' }, ferias: { cls: 'warn', label: 'Em férias' }, afastado: { cls: 'warn', label: 'Afastado' }, desligado: { cls: 'neutral', label: 'Desligado' } };
-  const RH_CONTRATOS = ['CLT', 'Estágio', 'Aprendiz', 'Temporário', 'PJ'];
+  const RH_CONTRATOS = ['CLT', 'Estágio', 'Aprendiz', 'Temporário', 'PJ', 'Diretor'];
   const RH_AUS = { ferias: { l: 'Férias', c: '#46D39A', i: 'sun2' }, afastamento: { l: 'Afastamento', c: '#FF7A7A', i: 'alert' }, licenca: { l: 'Licença', c: '#A78BFA', i: 'file' }, folga: { l: 'Folga / compensação', c: '#3FA9F5', i: 'clock' }, ausencia: { l: 'Ausência justificada', c: '#F5B840', i: 'calendar' } };
   const RH_MOTIVOS = ['Pedido de demissão', 'Dispensa sem justa causa', 'Dispensa com justa causa', 'Fim do contrato / experiência', 'Acordo entre as partes', 'Aposentadoria', 'Outro'];
   const RH_TIPOS_TREINO = ['Integração', 'Norma Regulamentadora (NR)', 'Técnico / operação', 'Qualidade (IATF / ISO)', 'Segurança', 'Comportamental', 'Outro'];
@@ -2382,9 +2382,9 @@
         <div class="rdc-pg">${Object.keys(RH_DOC).map((t) => { const T = RH_DOC[t], r = DR[t]; const val = r.ok.length + r.vencendo.length + r.sem.length; const base = val + r.vencido.length; const pct = base ? Math.round((100 * val) / base) : null;
           const ord = ['ok', 'sem', 'vencendo', 'vencido'];
           return `<div class="rdc-pm" style="--c:${T.c}">
-            <div class="rdc-pmh"><span class="rdc-ic">${ic(T.i)}</span><span class="rdc-tt"><b>${T.l === 'ASO' ? 'ASO em dia' : 'Contratos em dia'}</b><small>${base ? `${val} de ${base} com ${T.l === 'ASO' ? 'ASO' : 'contrato'} registrado` : 'nenhum registrado ainda'}</small></span><b class="rdc-pct ${pct == null ? '' : pct >= 90 ? 'ok' : pct >= 70 ? 'mid' : 'low'}">${pct == null ? '—' : pct + '%'}</b></div>
+            <div class="rdc-pmh"><span class="rdc-ic">${ic(T.i)}</span><span class="rdc-tt"><b>${T.l === 'ASO' ? 'ASO em dia' : 'Contratos em dia'}</b><small>${base ? `${val} de ${base} com ${T.l === 'ASO' ? 'ASO' : 'contrato'} registrado` : 'nenhum registrado ainda'}${r.isento.length ? ` · ${r.isento.length} isento${r.isento.length > 1 ? 's' : ''} (diretoria)` : ''}</small></span><b class="rdc-pct ${pct == null ? '' : pct >= 90 ? 'ok' : pct >= 70 ? 'mid' : 'low'}">${pct == null ? '—' : pct + '%'}</b></div>
             <div class="rdc-stk">${ord.map((k) => r[k].length ? `<i style="--c:${RH_DOC_ST[k].c};flex:${r[k].length}" title="${RH_DOC_ST[k].l}: ${r[k].length}"></i>` : '').join('')}</div>
-            <div class="rdc-lg">${['vencendo', 'vencido'].map((k) => `<button type="button" data-dl="${t}|${k}" style="--c:${RH_DOC_ST[k].c}" ${r[k].length ? '' : 'class="z"'}><i></i>${RH_DOC_ST[k].l}<b>${r[k].length}</b></button>`).join('')}</div>
+            <div class="rdc-lg">${['vencendo', 'vencido'].concat(r.sem.length ? ['sem'] : []).map((k) => `<button type="button" data-dl="${t}|${k}" style="--c:${RH_DOC_ST[k].c}" ${r[k].length ? '' : 'class="z"'}><i></i>${RH_DOC_ST[k].l}<b>${r[k].length}</b></button>`).join('')}</div>
           </div>`; }).join('')}</div>`;
       view.appendChild(dsec); Icons.apply(dsec);
       $$('[data-dl]', dsec).forEach((b) => (b.onclick = () => { const [t, k] = b.dataset.dl.split('|'); rhDocLista(t, k, DR[t][k]); }));
@@ -2833,11 +2833,12 @@
     contrato: { l: 'Contrato', i: 'file', dl: 'Início', vl: 'Vencimento', c: '#3FA9F5' },
     aso: { l: 'ASO', i: 'shield', dl: 'Realização', vl: 'Validade', c: '#46D39A' },
   };
-  const RH_DOC_ST = { ok: { l: 'Em dia', cls: 'ok', c: '#46D39A' }, vencendo: { l: 'Vencendo', cls: 'warn', c: '#F5B840' }, vencido: { l: 'Vencido', cls: 'danger', c: '#FF7A7A' }, pendente: { l: 'Não registrado', cls: 'neutral', c: '#94A3B8' }, sem: { l: 'Sem vencimento', cls: 'info', c: '#3FA9F5' } };
+  const RH_DOC_ST = { ok: { l: 'Em dia', cls: 'ok', c: '#46D39A' }, vencendo: { l: 'Vencendo', cls: 'warn', c: '#F5B840' }, vencido: { l: 'Vencido', cls: 'danger', c: '#FF7A7A' }, pendente: { l: 'Não registrado', cls: 'neutral', c: '#94A3B8' }, isento: { l: 'Isento (Diretor)', cls: 'neutral', c: '#94A3B8' }, sem: { l: 'Sem vencimento', cls: 'info', c: '#3FA9F5' } };
   const rhDocRec = (id) => Store.find('rhDocs', 'doc_' + id) || null;
   const rhDocDe = (id, tipo) => (rhDocRec(id) || {})[tipo] || {};
   function rhDocSt(id, tipo) {
     const x = rhDocDe(id, tipo);
+    if (tipo === 'contrato' && (rhPessoa(id) || {}).contrato === 'Diretor') return { st: 'isento', x };
     if (!x.data && !(x.arquivos || []).length) return { st: 'pendente', x };
     if (!x.venc) return { st: 'sem', x };
     const v = rhVenc(x.venc); return { st: v.st, d: v.d, x };
@@ -2989,7 +2990,7 @@
       return `<div class="rdc-doc st-${s.st}" data-doc="${t}" style="--c:${S.c}" ${pode ? 'tabindex="0" role="button"' : ''}>
         <div class="rdc-dh"><span class="rdc-ic">${ic(T.i)}</span><span class="rdc-tt"><b>${T.l}</b><small>${esc(sub)}</small></span><span class="badge ${S.cls} plain">${S.l}</span></div>
         <div class="rdc-dd"><span><small>${T.dl}</small><b>${x.data ? fmtDate(x.data) : '—'}</b></span><i>${ic('chevron')}</i><span><small>${T.vl}</small><b>${x.venc ? fmtDate(x.venc) : '—'}</b></span></div>
-        ${x.venc ? `<div class="rdc-bar"><i style="width:${s.st === 'vencido' ? 100 : pct}%"></i></div><small class="rdc-left">${rhDocFalta(s)}</small>` : `<small class="rdc-left">${s.st === 'pendente' ? 'Nada registrado ainda' : 'Sem data de vencimento'}</small>`}
+        ${x.venc && s.st !== 'isento' ? `<div class="rdc-bar"><i style="width:${s.st === 'vencido' ? 100 : pct}%"></i></div><small class="rdc-left">${rhDocFalta(s)}</small>` : `<small class="rdc-left">${s.st === 'isento' ? 'Diretoria: contrato não exigido' : s.st === 'pendente' ? 'Nada registrado ainda' : 'Sem data de vencimento'}</small>`}
         <div class="rdc-files">${arqs.length ? arqs.map((f) => `<button type="button" class="eng-fc" data-op="${f.id}">${ic('file')}<span>${esc(f.name)}</span></button>`).join('') : `<span class="rdc-nf">${ic('upload')}Nenhum arquivo anexado</span>`}</div>
         ${pode ? `<span class="rdc-cta">${s.st === 'pendente' ? 'Registrar' : s.st === 'vencido' || s.st === 'vencendo' ? 'Renovar' : 'Atualizar'}${ic('chevron')}</span>` : ''}
       </div>`; };
@@ -3005,7 +3006,7 @@
   }
   // resumo para o Painel do RH
   function rhDocResumo(ativos) {
-    const r = {}; Object.keys(RH_DOC).forEach((t) => { r[t] = { ok: [], vencendo: [], vencido: [], pendente: [], sem: [] }; ativos.forEach((u) => r[t][rhDocSt(u.id, t).st].push(u)); });
+    const r = {}; Object.keys(RH_DOC).forEach((t) => { r[t] = { ok: [], vencendo: [], vencido: [], pendente: [], sem: [], isento: [] }; ativos.forEach((u) => r[t][rhDocSt(u.id, t).st].push(u)); });
     return r;
   }
   function rhDocLista(tipo, st, pessoas) {
@@ -5547,6 +5548,7 @@
       'Estágio': ['Termo de compromisso de estágio (TCE) assinado com a escola', 'Seguro de acidentes pessoais do estagiário contratado', 'Supervisor do estágio definido'],
       'Temporário': ['Contrato com a agência de trabalho temporário', 'Exame admissional (ASO) feito pela agência'],
       PJ: ['Contrato de prestação de serviços assinado', 'Cartão CNPJ e dados para emissão de nota fiscal', 'Termo de confidencialidade (NDA) assinado'],
+      Diretor: ['Termo de confidencialidade (NDA) assinado'],
     };
     return ['Documentos pessoais recebidos'].concat(porTipo[ct] || porTipo.CLT, RH_CK_TI, ['EPIs entregues com ficha assinada', 'Integração de novos colaboradores', 'Apresentação ao gestor e à equipe']);
   }
@@ -5557,6 +5559,7 @@
       'Estágio': ['Termo de rescisão do estágio assinado', 'Aviso à escola / agente de integração', 'Termo de realização do estágio entregue'],
       'Temporário': ['Aviso à agência de trabalho temporário'],
       PJ: ['Encerramento do contrato de prestação de serviços', 'Última nota fiscal conferida e paga'],
+      Diretor: [],
     };
     return ['Comunicado ao colaborador e ao gestor'].concat(porTipo[ct] || porTipo.CLT, ['Devolução de EPIs', 'Devolução de computador, celular e periféricos', 'Acessos e e-mail bloqueados (T.I.)', 'Devolução de veículo, chaves e crachá']);
   }
