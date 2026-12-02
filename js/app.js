@@ -8376,6 +8376,7 @@
           <div class="field full" id="typeFields"></div>
           <div class="form-sec">${ic('file')}Dados da ordem</div>
           ${field('Data de abertura', 'openDate', o.openDate || todayISO(), 'date')}
+          ${editing && o.closeDate && Perm.admin() ? field('Data de fechamento', 'closeDate', o.closeDate, 'date', { hint: 'Só administradores podem alterar' }) : ''}
           <div class="field"><label>Solicitante</label><select name="regBy" id="regBySel">${regByOpts.map((op) => `<option value="${esc(op.v)}" ${op.v === regByInit ? 'selected' : ''}>${esc(op.t)}</option>`).join('')}</select></div>
           <div class="field" id="regByOutroWrap" style="${regByInit === '__outro__' ? '' : 'display:none'}"><label>Nome (outro)</label><input name="regByOutro" value="${esc(regInTeam ? '' : (o.regBy || ''))}" placeholder="Digite o nome"></div>
           <div class="field full"><label>Prioridade</label><div class="pill-select" id="prioSel">${prioPills}<input type="hidden" name="priority" value="${o.priority || 'media'}"></div></div>
@@ -8482,6 +8483,12 @@
     async function submit() {
       const d = readForm(card); readMats();
       if (!d.description) { showStep(1); return toast('Descreva a ordem', 'warn'); }
+      const podeFech = editing && o.closeDate && Perm.admin() && $('[name="closeDate"]', card);
+      if (podeFech) {
+        if (!d.closeDate) { showStep(1); return toast('Informe a data de fechamento', 'warn'); }
+        if (d.closeDate > todayISO()) { showStep(1); return toast('A data de fechamento não pode ser futura', 'warn'); }
+        if (d.openDate && d.closeDate < d.openDate) { showStep(1); return toast('A data de fechamento é anterior à abertura', 'warn'); }
+      }
       const orderType = ORDER_TYPE[d.orderType] ? d.orderType : 'interna';
       const safetyItems = $$('#safetyChips input:checked', card).map((i) => i.value);
       const plannedMaterials = matRows.filter((m) => (m.name || '').trim()).map((m) => ({ name: m.name.trim(), qty: m.qty, unit: m.unit || 'un' }));
@@ -8489,6 +8496,7 @@
       const rec = { kind: 'os', orderType, priority: d.priority, osType: d.osType, maqParada: d.maqParada, safetyItems, safetyNotes: d.safetyNotes, plannedMaterials, regBy, openDate: d.openDate, openTime: o.openTime || nowHM(), description: d.description };
       if (orderType === 'externa') { rec.clientName = d.clientName; rec.clientPhone = d.clientPhone; rec.clientAddress = d.clientAddress; rec.vehicle = d.vehicle; rec.plate = d.plate; rec.equipmentId = ''; rec.equipName = ''; rec.local = d.clientAddress || ''; }
       else { rec.equipmentId = d.equipmentId === '__none__' ? '' : (d.equipmentId || ''); rec.equipName = d.equipmentId === '__none__' ? (d.equipName || '') : ''; rec.local = d.local; if (orderType === 'terceirizada') { rec.supplierName = d.supplierName; rec.supplierContact = d.supplierContact; rec.cost = d.cost; } }
+      if (podeFech) rec.closeDate = d.closeDate;
       let saved;
       if (editing) saved = Store.update('serviceOrders', o.id, rec);
       else { rec.status = 'andamento'; rec.number = nextNum('OS-'); saved = Store.add('serviceOrders', rec); }
