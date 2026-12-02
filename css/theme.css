@@ -4072,3 +4072,28 @@ html.th-sw *, html.th-sw *::before, html.th-sw *::after { transition: none !impo
 /* somente leitura: ações de gravar escondidas (ver roVarrer em app.js) */
 body.cc-ro .ro-off { display: none !important; }
 body.cc-ro [data-ck], body.cc-ro .rh-dev-i, body.cc-ro .rh-chk-i { pointer-events: none; }
+
+/* ===== Integração: institucional × SST ===== */
+.ri-tipos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-bottom: 18px; }
+.ri-tp { --c: var(--accent); position: relative; display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 14px 16px; border-radius: 16px; border: 1px solid var(--line); background: var(--panel); color: inherit; font: inherit; text-align: left; cursor: pointer; transition: border-color .2s, background .2s, transform .2s, box-shadow .2s; }
+.ri-tp:hover { border-color: color-mix(in srgb, var(--c) 45%, var(--line)); transform: translateY(-1px); }
+.ri-tpi { width: 42px; height: 42px; border-radius: 13px; display: grid; place-items: center; color: var(--c); background: color-mix(in srgb, var(--c) 14%, transparent); border: 1px solid color-mix(in srgb, var(--c) 30%, transparent); }
+.ri-tpi svg { width: 19px; height: 19px; }
+.ri-tpt { display: flex; flex-direction: column; gap: 2px; min-width: 0; } .ri-tpt b { font-size: .98rem; font-weight: 600; color: var(--text); } .ri-tpt small { font-size: .76rem; color: var(--text-3); }
+.ri-tp em { font-style: normal; font-size: .7rem; font-weight: 600; padding: 4px 9px; border-radius: 999px; color: var(--c); background: color-mix(in srgb, var(--c) 12%, transparent); white-space: nowrap; }
+.ri-tp > i { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--c); color: #0b0f17; opacity: 0; transform: scale(.6); transition: all .2s; }
+.ri-tp > i svg { width: 12px; height: 12px; stroke-width: 3; }
+.ri-tp.on { border-color: var(--c); background: linear-gradient(140deg, color-mix(in srgb, var(--c) 12%, transparent), transparent 70%), var(--panel); box-shadow: 0 12px 30px -20px var(--c); }
+.ri-tp.on > i { opacity: 1; transform: none; }
+.ri-ks { display: flex; flex-direction: column; gap: 10px; }
+.ri-k { --k: var(--accent); --c: #94A3B8; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 12px 14px; border-radius: 14px; border: 1px solid color-mix(in srgb, var(--c) 26%, var(--line)); background: linear-gradient(120deg, color-mix(in srgb, var(--k) 8%, transparent), transparent 65%); }
+.ri-kic { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; color: var(--k); background: color-mix(in srgb, var(--k) 14%, transparent); }
+.ri-kic svg { width: 18px; height: 18px; }
+.ri-kt { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.ri-kt small { font-size: .64rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--k); }
+.ri-kt b { font-size: .92rem; font-weight: 600; color: var(--text); } .ri-kt em { font-style: normal; font-size: .74rem; color: var(--text-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ri-k.st-pendente .ri-kt b { color: var(--text-2); }
+.ri-kbar { display: block; height: 4px; border-radius: 4px; margin-top: 6px; background: color-mix(in srgb, var(--text) 8%, transparent); overflow: hidden; }
+.ri-kbar i { display: block; height: 100%; border-radius: 4px; background: var(--c); }
+.ri-cel { display: inline-flex; align-items: center; gap: 7px; font-variant-numeric: tabular-nums; } .ri-cel i { width: 7px; height: 7px; border-radius: 50%; background: var(--c); flex: none; }
+@media (max-width: 560px) { .ri-tipos { grid-template-columns: 1fr; } .ri-k { grid-template-columns: 36px minmax(0, 1fr); } .ri-k > .badge { grid-column: 2; justify-self: start; } }

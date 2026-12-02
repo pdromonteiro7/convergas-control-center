@@ -2333,7 +2333,7 @@
     const ag = [];
     exp.forEach((u) => { const e = rhExperiencia(u); if (e && rhDias(h, e.vence) <= 15) ag.push({ d: e.vence, i: 'clock', c: '#3FA9F5', t: `Experiência de ${u.name} (${e.fase})`, s: 'Decidir se efetiva', go: () => rhOpenPessoa(u.id) }); });
     ativos.forEach((u) => rhExigidos(u).forEach((t) => { const st = rhTreinoSt(u.id, t); const tr = Store.find('rhTreinos', t); if (tr && (st.st === 'vencendo' || st.st === 'vencido')) ag.push({ d: st.r.validade, i: 'award', c: st.st === 'vencido' ? '#FF7A7A' : '#F5B840', t: `${tr.nome} — ${u.name}`, s: st.st === 'vencido' ? 'Treinamento vencido' : 'Treinamento vencendo', go: () => navTo('rh-treinos') }); }));
-    ativos.forEach((u) => { const ii = rhIntDe(u.id); if (ii.validade && rhDias(h, ii.validade) <= 30) ag.push({ d: ii.validade, i: 'shield', c: ii.st === 'vencido' ? '#FF7A7A' : '#F5B840', t: `Integração de ${u.name}`, s: ii.st === 'vencido' ? 'vencida' : 'vencendo', go: () => navTo('rh-integracao') }); });
+    ativos.forEach((u) => { const x = rhIntK(u.id, 'sst'); if (x.validade && rhDias(h, x.validade) <= 30) ag.push({ d: x.validade, i: 'shield', c: x.st === 'vencido' ? '#FF7A7A' : '#F5B840', t: `Integração SST de ${u.name}`, s: x.st === 'vencido' ? 'vencida' : 'vencendo', go: () => navTo('rh-integracao') }); });
     rhList('rhAusencias').forEach((a) => { if (a.inicio >= h && rhDias(h, a.inicio) <= 30) ag.push({ d: a.inicio, i: (RH_AUS[a.tipo] || RH_AUS.ferias).i, c: (RH_AUS[a.tipo] || RH_AUS.ferias).c, t: `${(RH_AUS[a.tipo] || RH_AUS.ferias).l} de ${rhNome(a.colaboradorId)}`, s: `até ${fmtDate(a.fim || a.inicio)}`, go: () => navTo('rh-ferias') }); });
     ativos.forEach((u) => { if (!u.aniversario) return; const [dd, mm] = u.aniversario.split('/'); let dt = `${h.slice(0, 4)}-${mm}-${dd}`; if (dt < h) dt = `${+h.slice(0, 4) + 1}-${mm}-${dd}`; if (rhDias(h, dt) <= 30) ag.push({ d: dt, i: 'sun2', c: '#F472B6', t: `Aniversário de ${u.name}`, s: u.sector || '', go: () => rhOpenPessoa(u.id) }); });
     if (!ROTAS_OCULTAS.has('rh-veiculos')) rhList('rhVeiculos').forEach((v) => [['licenciamento', 'Licenciamento'], ['seguro', 'Seguro'], ['revisaoData', 'Revisão']].forEach(([k, l]) => { const x = rhVenc(v[k]); if (x && x.d <= 30) ag.push({ d: v[k], i: 'car', c: x.st === 'vencido' ? '#FF7A7A' : '#F5B840', t: `${l} · ${v.placa}`, s: v.modelo || '', go: () => navTo('rh-veiculos') }); }));
@@ -2507,11 +2507,14 @@
     const ids = Array.from(new Set(rhExigidos(u).concat(regs.map((r) => r.treinoId))));
     const grid = document.createElement('section'); grid.className = 'rh-pgrid';
     grid.innerHTML = `
-      ${(() => { const ii = rhIntDe(u.id); const S = RH_INT_ST[ii.st]; const hist = rhList('rhIntegracoes').filter((t) => t.tipo === 'colab' && !t.anulado && (t.participantes || []).includes(u.id)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
-        return `<div class="pvp-card ri-pcard" style="--c:${S.c}"><div class="pvp-card-h"><b>Integração</b>${rhIntBadge(ii.st)}</div>
-          <div class="ri-pst"><span class="ri-pring">${ic(ii.st === 'ok' ? 'check' : ii.st === 'pendente' ? 'users' : ii.st === 'vencendo' ? 'clock' : 'alert')}</span>
-            <span><b>${ii.validade ? (ii.st === 'vencido' ? 'Venceu em ' : 'Válida até ') + fmtDate(ii.validade) : 'Ainda não realizada'}</b><small>${ii.data ? 'Realizada em ' + fmtDate(ii.data) + (ii.t && ii.t.instrutor ? ' · ' + esc(ii.t.instrutor) : '') : 'Validade de 12 meses após a realização'}</small></span></div>
-          ${hist.length > 1 ? `<div class="rh-tl">${hist.slice(1, 4).map((t) => `<div class="rh-tr" style="--c:#94A3B8"><i></i><span><b>${fmtDate(t.data)}</b><small>${esc(t.instrutor || '')}</small></span></div>`).join('')}</div>` : ''}</div>`; })()}
+      ${(() => { const ii = rhIntDe(u.id); const S = RH_INT_ST[ii.st];
+        const linha = (k) => { const T = RH_INT_TIPOS[k]; const x = k === 'sst' ? ii.sst : ii.inst; const C = RH_INT_ST[x.st];
+          const tit = x.st === 'pendente' ? 'Não realizada' : k === 'institucional' ? 'Realizada em ' + fmtDate(x.data) : (x.st === 'vencido' ? 'Venceu em ' : 'Válida até ') + fmtDate(x.validade);
+          const sub = x.st === 'pendente' ? (T.meses ? 'Validade anual' : 'Não vence') : k === 'institucional' ? 'Não vence' + (x.t && x.t.instrutor ? ' · ' + esc(x.t.instrutor) : '') : 'Realizada em ' + fmtDate(x.data) + (x.t && x.t.instrutor ? ' · ' + esc(x.t.instrutor) : '');
+          const pct = k === 'sst' && x.data && x.validade ? Math.max(0, Math.min(100, Math.round((100 * rhDias(x.data, rhHoje())) / Math.max(1, rhDias(x.data, x.validade))))) : null;
+          return `<div class="ri-k st-${x.st}" style="--k:${T.c};--c:${C.c}"><span class="ri-kic">${ic(T.i)}</span>
+            <span class="ri-kt"><small>${T.l}</small><b>${tit}</b><em>${sub}</em>${pct != null ? `<span class="ri-kbar"><i style="width:${x.st === 'vencido' ? 100 : pct}%"></i></span>` : ''}</span>${rhIntStK(x, k)}</div>`; };
+        return `<div class="pvp-card ri-pcard" style="--c:${S.c}"><div class="pvp-card-h"><b>Integração</b>${rhIntBadge(ii.st)}</div><div class="ri-ks">${linha('institucional')}${linha('sst')}</div></div>`; })()}
       <div class="pvp-card"><div class="pvp-card-h"><b>Treinamentos & competências</b><span>${c ? 'exigidos pelo cargo ' + esc(c.nome) : 'defina o cargo para ver as exigências'}</span></div>
         ${ids.length ? `<div class="rh-tl">${ids.map((t) => { const T = Store.find('rhTreinos', t); if (!T) return ''; const st = rhTreinoSt(u.id, t); const req = rhExigidos(u).includes(t); const S = RH_TST[st.st];
           return `<div class="rh-tr" style="--c:${S.c}"><i></i><span><b>${esc(T.nome)}</b><small>${st.r ? `Realizado em ${fmtDate(st.r.data)}${st.r.validade ? ' · válido até ' + fmtDate(st.r.validade) : ' · sem vencimento'}` : 'Ainda não realizado'}${req ? '' : ' · extra'}</small></span>${rhIsOp(T) ? `<span class="rh-trn" title="Nível prático">${rhNivGlyph(rhNivel(t, u.id), 18)}<small>${esc(RH_NIV[rhNivel(t, u.id)].l)}</small></span>` : ''}<span class="badge ${S.cls} plain">${S.l}</span></div>`; }).join('')}</div>`
@@ -2805,6 +2808,14 @@
      Validade anual. CPF fica em "rhDocs" (leitura restrita ao RH no banco). */
   const RH_INT_MESES = 12;
   const RH_INT_CONTEUDO = 'Apresentação da empresa, missão e valores; normas internas; segurança do trabalho e uso de EPI; qualidade (IATF 16949 / ISO 9001); rotas de fuga e emergência; política de confidencialidade.';
+  // dois tipos de integração: institucional (não vence) e SST (anual). Registro antigo, sem tipo, vale para os dois.
+  const RH_INT_TIPOS = {
+    institucional: { l: 'Institucional', s: 'Empresa, cultura e normas', c: '#A78BFA', i: 'award', meses: 0, doc: 'Integração institucional',
+      conteudo: 'Apresentação da empresa, história, missão, visão e valores; organograma e áreas; normas internas e código de conduta; política da qualidade (IATF 16949 / ISO 9001); política de confidencialidade.' },
+    sst: { l: 'SST', s: 'Segurança e saúde do trabalho', c: '#F5B840', i: 'shield', meses: 12, doc: 'Integração de SST (segurança e saúde do trabalho)',
+      conteudo: 'Riscos do ambiente e das atividades; uso, guarda e conservação de EPI; rotas de fuga, pontos de encontro e plano de emergência; prevenção e combate a incêndio; comunicação de acidentes e incidentes.' },
+  };
+  const rhIntTipoDe = (t) => (t && RH_INT_TIPOS[t.modal]) || null;
   const rhCpfDig = (v) => String(v || '').replace(/\D/g, '').slice(0, 11);
   const rhMaskCpf = (v) => { const d = rhCpfDig(v); return d.length > 9 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}` : d.length > 6 ? `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6)}` : d.length > 3 ? `${d.slice(0, 3)}.${d.slice(3)}` : d; };
   const rhCpfOk = (v) => {
@@ -3020,10 +3031,20 @@
   const RH_INT_ST = { ok: { l: 'Em dia', cls: 'ok', c: '#46D39A' }, vencendo: { l: 'Vencendo', cls: 'warn', c: '#F5B840' }, vencido: { l: 'Vencida', cls: 'danger', c: '#FF7A7A' }, pendente: { l: 'Pendente', cls: 'neutral', c: '#94A3B8' } };
   const rhIntStOf = (validade) => { const x = rhVenc(validade); return !x ? 'pendente' : x.st === 'vencido' ? 'vencido' : x.st === 'vencendo' ? 'vencendo' : 'ok'; };
   // última integração da pessoa
-  function rhIntDe(id) {
-    const l = rhList('rhIntegracoes').filter((t) => t.tipo === 'colab' && !t.anulado && (t.participantes || []).includes(id)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
-    const t = l[0]; return t ? { t, data: t.data, validade: t.validade, st: rhIntStOf(t.validade) } : { t: null, st: 'pendente' };
+  // situação de um tipo para a pessoa
+  function rhIntK(id, k) {
+    const l = rhList('rhIntegracoes').filter((t) => t.tipo === 'colab' && !t.anulado && (!t.modal || t.modal === k) && (t.participantes || []).includes(id)).sort((a, b) => String(b.data).localeCompare(String(a.data)));
+    const t = l[0]; if (!t) return { t: null, st: 'pendente' };
+    if (k === 'institucional') return { t, data: t.data, validade: '', st: 'ok' };
+    const val = t.validade || rhAddMeses(t.data, RH_INT_MESES); return { t, data: t.data, validade: val, st: rhIntStOf(val) };
   }
+  // situação geral = a pior entre institucional e SST
+  function rhIntDe(id) {
+    const inst = rhIntK(id, 'institucional'), sst = rhIntK(id, 'sst'); const ord = { vencido: 0, pendente: 1, vencendo: 2, ok: 3 };
+    const st = ord[inst.st] <= ord[sst.st] ? inst.st : sst.st;
+    return { st, inst, sst, t: sst.t || inst.t, data: sst.data || inst.data, validade: sst.validade };
+  }
+  const rhIntStK = (x, k) => (k === 'institucional' && x.st === 'ok' ? '<span class="badge ok plain">Concluída</span>' : rhIntBadge(x.st));
   const rhIntBadge = (st) => `<span class="badge ${RH_INT_ST[st].cls} plain">${RH_INT_ST[st].l}</span>`;
 
   /* ---------- impressão ---------- */
@@ -3061,20 +3082,20 @@
       .sort((a, b) => a.u.name.localeCompare(b.u.name));
   }
   function rhIntInfo(t) {
-    return `<div class="info"><div><small>Data</small><b>${fmtDate(t.data)}</b></div><div><small>Carga horária</small><b>${esc(t.cargaHoras || '—')} h</b></div><div><small>Responsável</small><b>${esc(t.instrutor || '—')}</b></div><div><small>Válida até</small><b>${fmtDate(t.validade)}</b></div></div>`;
+    return `<div class="info"><div><small>Data</small><b>${fmtDate(t.data)}</b></div><div><small>Carga horária</small><b>${esc(t.cargaHoras || '—')} h</b></div><div><small>Responsável</small><b>${esc(t.instrutor || '—')}</b></div><div><small>Válida até</small><b>${t.validade ? fmtDate(t.validade) : 'Não vence'}</b></div></div>`;
   }
   function rhIntPrintLista(t, comprovante) {
     const ps = rhIntPessoasDaTurma(t);
     const corpo = rhIntInfo(t) + (comprovante
-      ? `<p class="decl">Declaramos que os colaboradores relacionados abaixo participaram da <b>Integração de colaboradores</b> da Convergas, realizada em <b>${fmtDate(t.data)}</b>${t.local ? `, em ${esc(t.local)}` : ''}, com carga horária de <b>${esc(t.cargaHoras || '—')} hora(s)</b>, conduzida por <b>${esc(t.instrutor || '—')}</b>. A integração tem validade de 12 meses, até <b>${fmtDate(t.validade)}</b>.</p>`
+      ? `<p class="decl">Declaramos que os colaboradores relacionados abaixo participaram da <b>${esc((rhIntTipoDe(t) || { doc: 'Integração de colaboradores' }).doc)}</b> da Convergas, realizada em <b>${fmtDate(t.data)}</b>${t.local ? `, em ${esc(t.local)}` : ''}, com carga horária de <b>${esc(t.cargaHoras || '—')} hora(s)</b>, conduzida por <b>${esc(t.instrutor || '—')}</b>. A integração tem ${t.validade ? `validade de 12 meses, até <b>${fmtDate(t.validade)}</b>.` : 'sem prazo de validade.'}</p>`
       : '') + (t.conteudo ? `<div class="cont"><b>Conteúdo:</b> ${esc(t.conteudo)}</div>` : '') +
       `<table><thead><tr><th>Nº</th><th>Nome</th><th>CPF</th><th>Cargo / setor</th><th>Assinatura</th></tr></thead><tbody>${ps.map((x, i) => `<tr><td class="n">${i + 1}</td><td>${esc(x.u.name)}</td><td class="cpf">${esc(x.cpf || '')}</td><td>${esc(x.func)}</td><td class="sig"></td></tr>`).join('')}</tbody></table>
       <div class="ass"><div>${esc(t.instrutor || '')}<small>Responsável pela integração</small></div><div>&nbsp;<small>Recursos Humanos</small></div></div>`;
-    rhPrintDoc(comprovante ? 'Comprovante de participação · Integração' : 'Lista de presença · Integração', corpo);
+    const tl = rhIntTipoDe(t) ? ' ' + rhIntTipoDe(t).l : ''; rhPrintDoc(comprovante ? `Comprovante de participação · Integração${tl}` : `Lista de presença · Integração${tl}`, corpo);
   }
   function rhIntPrintGeral() {
     const l = rhAtivos().map((u) => ({ u, i: rhIntDe(u.id), cpf: rhCpf(u.id) }));
-    const corpo = `<table><thead><tr><th>Nº</th><th>Nome</th><th>CPF</th><th>Setor</th><th>Integração</th><th>Válida até</th><th>Situação</th></tr></thead><tbody>${l.map((x, i) => `<tr><td class="n">${i + 1}</td><td>${esc(x.u.name)}</td><td class="cpf">${esc(x.cpf || '')}</td><td>${esc(x.u.sector || '—')}</td><td>${x.i.data ? fmtDate(x.i.data) : '—'}</td><td>${x.i.validade ? fmtDate(x.i.validade) : '—'}</td><td><span class="st ${x.i.st}">${RH_INT_ST[x.i.st].l}</span></td></tr>`).join('')}</tbody></table>`;
+    const corpo = `<table><thead><tr><th>Nº</th><th>Nome</th><th>CPF</th><th>Setor</th><th>Institucional</th><th>SST válida até</th><th>Situação</th></tr></thead><tbody>${l.map((x, i) => `<tr><td class="n">${i + 1}</td><td>${esc(x.u.name)}</td><td class="cpf">${esc(x.cpf || '')}</td><td>${esc(x.u.sector || '—')}</td><td>${x.i.inst.data ? fmtDate(x.i.inst.data) : '—'}</td><td>${x.i.sst.validade ? fmtDate(x.i.sst.validade) : '—'}</td><td><span class="st ${x.i.st}">${RH_INT_ST[x.i.st].l}</span></td></tr>`).join('')}</tbody></table>`;
     rhPrintDoc('Situação da integração · Colaboradores', corpo);
   }
   function rhIntPrintTerceiro(t) {
@@ -3090,20 +3111,30 @@
   /* ---------- formulários ---------- */
   function rhFormIntegracao(t) {
     const editing = !!(t && t.id); t = t || {};
-    const pre = editing ? t.participantes : rhAtivos().filter((u) => rhIntDe(u.id).st !== 'ok').map((u) => u.id);
+    let modal_ = t.modal || (editing ? '' : 'institucional');
+    const preDe = (k) => (editing ? t.participantes : rhAtivos().filter((u) => rhIntK(u.id, k).st !== 'ok').map((u) => u.id));
     const me = typeof pvMe === 'function' ? pvMe() : '';
     const card = modal({
       title: editing ? 'Editar integração' : 'Nova integração', sub: 'Colaboradores', wide: true,
-      body: `<div class="form-grid">
+      body: `<div class="ri-tipos">${Object.entries(RH_INT_TIPOS).map(([k, T]) => `<button type="button" class="ri-tp${modal_ === k ? ' on' : ''}" data-mk="${k}" style="--c:${T.c}"><span class="ri-tpi">${ic(T.i)}</span><span class="ri-tpt"><b>${T.l}</b><small>${T.s}</small></span><em>${T.meses ? 'Validade anual' : 'Não vence'}</em><i>${ic('check')}</i></button>`).join('')}</div>
+        <div class="form-grid">
           ${field('Data', 'data', t.data || todayISO(), 'date')}${field('Carga horária (horas)', 'cargaHoras', t.cargaHoras || '4', 'text')}
           ${field('Responsável', 'instrutor', t.instrutor || me, 'text', { ph: 'Quem conduziu' })}${field('Local', 'local', t.local || '', 'text', { ph: 'Ex.: Sala de reuniões' })}
-          ${field('Conteúdo', 'conteudo', t.conteudo != null ? t.conteudo : RH_INT_CONTEUDO, 'textarea', { full: true })}
+          ${field('Conteúdo', 'conteudo', t.conteudo != null ? t.conteudo : (RH_INT_TIPOS[modal_] || {}).conteudo || RH_INT_CONTEUDO, 'textarea', { full: true })}
         </div>
         <div class="form-sec">${ic('users')}Participantes</div><div id="riPk"></div><p class="sv-note" id="riCpf"></p>`,
       footer: (editing ? `<button class="btn ghost" id="riAnular" style="margin-right:auto">${ic('x')}Anular</button>` : '') + `<button class="btn ghost" data-close>Cancelar</button><button class="btn primary" id="saveBtn">${ic('check')}${editing ? 'Salvar' : 'Registrar'}</button>`,
     });
     rhMaskNum($('[name="cargaHoras"]', card), 40); rhLimDates(card, { data: [rhAnos(-3), rhHoje()] });
-    const pick = rhPickPeople($('#riPk', card), pre);
+    let pick = rhPickPeople($('#riPk', card), preDe(modal_ || 'sst'));
+    // trocar o tipo: troca o conteúdo padrão (se não foi editado) e quem precisa fazer
+    $$('[data-mk]', card).forEach((b) => (b.onclick = () => {
+      const k = b.dataset.mk; if (k === modal_) return; const ta = $('[name="conteudo"]', card);
+      const padrao = [RH_INT_CONTEUDO, ''].concat(Object.values(RH_INT_TIPOS).map((T) => T.conteudo));
+      if (padrao.includes(ta.value.trim())) ta.value = RH_INT_TIPOS[k].conteudo;
+      modal_ = k; $$('[data-mk]', card).forEach((x) => x.classList.toggle('on', x === b));
+      if (!editing) { pick = rhPickPeople($('#riPk', card), preDe(k)); avisoCpf(); }
+    }));
     const avisoCpf = () => { const sem = pick().filter((id) => !rhCpf(id)).length; const el = $('#riCpf', card); el.innerHTML = sem ? `${ic('alert')}<span>${sem} participante${sem > 1 ? 's' : ''} sem CPF cadastrado.</span>` : ''; Icons.apply(el); };
     $('#riPk', card).addEventListener('click', () => setTimeout(avisoCpf, 0)); avisoCpf();
     const an = $('#riAnular', card);
@@ -3114,7 +3145,9 @@
       const de = rhDateErr(d.data, 'Data', rhAnos(-3), rhHoje()); if (de) return toast(de, 'warn');
       if (!ids.length) return toast('Selecione os participantes', 'warn');
       if ((d.instrutor || '').length < 3) return toast('Informe o responsável', 'warn');
-      const obj = { tipo: 'colab', data: d.data, validade: rhAddMeses(d.data, RH_INT_MESES), cargaHoras: rhNum(d.cargaHoras) || '', instrutor: d.instrutor, local: d.local, conteudo: d.conteudo, participantes: ids };
+      if (!modal_) return toast('Escolha o tipo: Institucional ou SST', 'warn');
+      const TT = RH_INT_TIPOS[modal_];
+      const obj = { tipo: 'colab', modal: modal_, data: d.data, validade: TT.meses ? rhAddMeses(d.data, TT.meses) : '', cargaHoras: rhNum(d.cargaHoras) || '', instrutor: d.instrutor, local: d.local, conteudo: d.conteudo, participantes: ids };
       const salvo = editing ? Store.update('rhIntegracoes', t.id, obj) : Store.add('rhIntegracoes', { ...obj, criadoEm: new Date().toISOString(), criadoPor: me });
       closeModal(); toast(editing ? 'Integração atualizada' : 'Integração registrada'); rhIntTab = 'turmas'; go('rh-integracao');
       if (!editing && salvo) setTimeout(() => rhIntTurma(salvo.id), 350);
@@ -3157,8 +3190,8 @@
     const t = Store.find('rhIntegracoes', id); if (!t) return;
     const ps = rhIntPessoasDaTurma(t); const sem = ps.filter((x) => !x.cpf).length;
     const card = modal({
-      title: `Integração · ${fmtDate(t.data)}`, sub: `${ps.length} participante${ps.length === 1 ? '' : 's'} · válida até ${fmtDate(t.validade)}`, wide: true,
-      body: `<div class="ri-meta"><span>${ic('users')}<b>${esc(t.instrutor || '—')}</b><small>Responsável</small></span><span>${ic('clock')}<b>${esc(t.cargaHoras || '—')} h</b><small>Carga</small></span><span>${ic('calendar')}<b>${fmtDate(t.validade)}</b><small>Validade</small></span>${t.local ? `<span>${ic('grid')}<b>${esc(t.local)}</b><small>Local</small></span>` : ''}</div>
+      title: `${(rhIntTipoDe(t) || { l: 'Integração' }).l === 'Integração' ? 'Integração' : 'Integração ' + rhIntTipoDe(t).l} · ${fmtDate(t.data)}`, sub: `${ps.length} participante${ps.length === 1 ? '' : 's'} · ${t.validade ? 'válida até ' + fmtDate(t.validade) : 'não vence'}`, wide: true,
+      body: `<div class="ri-meta"><span>${ic('users')}<b>${esc(t.instrutor || '—')}</b><small>Responsável</small></span><span>${ic('clock')}<b>${esc(t.cargaHoras || '—')} h</b><small>Carga</small></span><span>${ic('calendar')}<b>${t.validade ? fmtDate(t.validade) : 'Não vence'}</b><small>Validade</small></span>${t.local ? `<span>${ic('grid')}<b>${esc(t.local)}</b><small>Local</small></span>` : ''}</div>
         <div class="ri-list">${ps.map((x) => `<div class="ri-p">${rhAvatar(x.u.name)}<span><b>${esc(x.u.name)}</b><small>${esc(x.func || '—')}</small></span><em class="${x.cpf ? '' : 'sem'}">${x.cpf ? esc(x.cpf) : 'sem CPF'}</em></div>`).join('')}</div>
         ${sem ? `<p class="sv-note">${ic('alert')}<span>${sem} sem CPF cadastrado.</span></p>` : ''}`,
       footer: `<button class="btn ghost" id="riEd" style="margin-right:auto">${ic('edit')}Editar</button><button class="btn" id="riLista">${ic('file')}Lista de presença</button><button class="btn primary" id="riComp">${ic('award')}Comprovante</button>`,
@@ -3199,9 +3232,11 @@
           let l = est.filter((x) => rhIntF === 'todos' || x.i.st === rhIntF);
           if (rhIntQ) { const q = rhIntQ.toLowerCase(); l = l.filter((x) => [x.u.name, x.u.sector].join(' ').toLowerCase().includes(q)); }
           const ordem = { vencido: 0, pendente: 1, vencendo: 2, ok: 3 }; l.sort((a, b) => ordem[a.i.st] - ordem[b.i.st] || a.u.name.localeCompare(b.u.name));
-          $('#riG', holder).innerHTML = l.length ? `<div class="tbl-wrap"><table class="data"><thead><tr><th>Colaborador</th><th>CPF</th><th>Integração</th><th>Válida até</th><th>Situação</th></tr></thead><tbody>${l.map((x) => { const cpf = rhCpf(x.u.id);
+          $('#riG', holder).innerHTML = l.length ? `<div class="tbl-wrap"><table class="data"><thead><tr><th>Colaborador</th><th class="hide-sm">CPF</th><th>Institucional</th><th>SST</th><th>Situação</th></tr></thead><tbody>${l.map((x) => { const cpf = rhCpf(x.u.id);
             return `<tr class="pvx-tr" data-p="${x.u.id}"><td><div class="pvc-who">${rhAvatar(x.u.name)}<div><div class="cell-main">${esc(x.u.name)}</div><div class="cell-sub">${esc(x.u.sector || 'Sem setor')}</div></div></div></td>
-              <td>${cpf ? `<span class="mono">${esc(cpf)}</span>` : '<span class="pvx-muted">—</span>'}</td><td>${x.i.data ? fmtDate(x.i.data) : '<span class="pvx-muted">—</span>'}</td><td>${x.i.validade ? fmtDate(x.i.validade) : '<span class="pvx-muted">—</span>'}</td><td>${rhIntBadge(x.i.st)}</td></tr>`; }).join('')}</tbody></table></div>`
+              <td class="hide-sm">${cpf ? `<span class="mono">${esc(cpf)}</span>` : '<span class="pvx-muted">—</span>'}</td>
+              <td>${x.i.inst.data ? `<span class="ri-cel" style="--c:#46D39A"><i></i>${fmtDate(x.i.inst.data)}</span>` : '<span class="pvx-muted">Não realizada</span>'}</td>
+              <td>${x.i.sst.data ? `<span class="ri-cel" style="--c:${RH_INT_ST[x.i.sst.st].c}"><i></i>até ${fmtDate(x.i.sst.validade)}</span>` : '<span class="pvx-muted">Não realizada</span>'}</td><td>${rhIntBadge(x.i.st)}</td></tr>`; }).join('')}</tbody></table></div>`
             : `<div class="tbl-wrap">${emptyState('users', 'Ninguém neste filtro', '')}</div>`;
           Icons.apply($('#riG', holder));
           $$('#riG tr[data-p]', holder).forEach((tr) => (tr.onclick = () => rhOpenPessoa(tr.dataset.p)));
@@ -3211,11 +3246,11 @@
         $('#riPrint', holder).onclick = () => rhIntPrintGeral();
         paint();
       } else if (rhIntTab === 'turmas') {
-        holder.innerHTML = turmas.length ? `<div class="rh-cards">${turmas.map((t, i) => { const st = rhIntStOf(t.validade); const ps = (t.participantes || []).map((id) => rhPessoa(id)).filter(Boolean);
+        holder.innerHTML = turmas.length ? `<div class="rh-cards">${turmas.map((t, i) => { const st = t.validade ? rhIntStOf(t.validade) : 'ok'; const ps = (t.participantes || []).map((id) => rhPessoa(id)).filter(Boolean); const TT = rhIntTipoDe(t);
           return `<button type="button" class="rh-card ri-card" data-t="${t.id}" style="--d:${i * 40}ms;--c:${RH_INT_ST[st].c}">
-            <span class="rh-card-h"><span class="rh-card-ic">${ic('award')}</span><span><b>${fmtDate(t.data)}</b><small>${esc(t.instrutor || '—')}${t.cargaHoras ? ' · ' + t.cargaHoras + ' h' : ''}</small></span>${rhIntBadge(st)}</span>
+            <span class="rh-card-h"><span class="rh-card-ic" ${TT ? `style="color:${TT.c}"` : ''}>${ic(TT ? TT.i : 'award')}</span><span><b>${TT ? TT.l : 'Integração'} · ${fmtDate(t.data)}</b><small>${esc(t.instrutor || '—')}${t.cargaHoras ? ' · ' + t.cargaHoras + ' h' : ''}</small></span>${t.validade ? rhIntBadge(st) : '<span class="badge ok plain">Concluída</span>'}</span>
             <span class="rh-card-f"><span class="rh-stack">${ps.slice(0, 7).map((u) => rhAvatar(u.name)).join('')}</span><small>${ps.length} participante${ps.length === 1 ? '' : 's'}</small></span>
-            <span class="ri-val">${ic('calendar')}Válida até ${fmtDate(t.validade)}</span></button>`; }).join('')}</div>`
+            <span class="ri-val">${ic('calendar')}${t.validade ? 'Válida até ' + fmtDate(t.validade) : 'Não vence'}</span></button>`; }).join('')}</div>`
           : `<div class="tbl-wrap">${emptyState('award', 'Nenhuma integração registrada', '')}</div>`;
         $$('[data-t]', holder).forEach((b) => (b.onclick = () => rhIntTurma(b.dataset.t)));
       } else {
