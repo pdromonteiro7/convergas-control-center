@@ -8310,6 +8310,8 @@
   });
 
   /* ---- Abertura de Ordem de Serviço (intake + registro num só passo) ---- */
+  // editar O.S.: quem tem a permissão Editar ativa (ou é administrador)
+  const osPodeEd = () => Perm.podeGravar('serviceOrders') && !(Perm.on() && document.body.classList.contains('cc-ro'));
   function formOS(o, after) {
     o = o || {}; const editing = !!o.id;
     const eqs = Store.get('equipments').slice().sort((a, b) => (a.name || '').localeCompare(b.name || ''));
@@ -8376,7 +8378,7 @@
           <div class="field full" id="typeFields"></div>
           <div class="form-sec">${ic('file')}Dados da ordem</div>
           ${field('Data de abertura', 'openDate', o.openDate || todayISO(), 'date')}
-          ${editing && o.closeDate && Perm.admin() ? field('Data de fechamento', 'closeDate', o.closeDate, 'date', { hint: 'Só administradores podem alterar' }) : ''}
+          ${editing && o.closeDate && osPodeEd() ? field('Data de fechamento', 'closeDate', o.closeDate, 'date') : ''}
           <div class="field"><label>Solicitante</label><select name="regBy" id="regBySel">${regByOpts.map((op) => `<option value="${esc(op.v)}" ${op.v === regByInit ? 'selected' : ''}>${esc(op.t)}</option>`).join('')}</select></div>
           <div class="field" id="regByOutroWrap" style="${regByInit === '__outro__' ? '' : 'display:none'}"><label>Nome (outro)</label><input name="regByOutro" value="${esc(regInTeam ? '' : (o.regBy || ''))}" placeholder="Digite o nome"></div>
           <div class="field full"><label>Prioridade</label><div class="pill-select" id="prioSel">${prioPills}<input type="hidden" name="priority" value="${o.priority || 'media'}"></div></div>
@@ -8483,7 +8485,7 @@
     async function submit() {
       const d = readForm(card); readMats();
       if (!d.description) { showStep(1); return toast('Descreva a ordem', 'warn'); }
-      const podeFech = editing && o.closeDate && Perm.admin() && $('[name="closeDate"]', card);
+      const podeFech = editing && o.closeDate && osPodeEd() && $('[name="closeDate"]', card);
       if (podeFech) {
         if (!d.closeDate) { showStep(1); return toast('Informe a data de fechamento', 'warn'); }
         if (d.closeDate > todayISO()) { showStep(1); return toast('A data de fechamento não pode ser futura', 'warn'); }
