@@ -2379,12 +2379,12 @@
       const DR = rhDocResumo(ativos);
       const dsec = document.createElement('section'); dsec.className = 'pvp-card rdc-pn';
       dsec.innerHTML = `<div class="pvp-card-h"><b>Documentos dos colaboradores</b><span>contrato e ASO dos ativos</span></div>
-        <div class="rdc-pg">${Object.keys(RH_DOC).map((t) => { const T = RH_DOC[t], r = DR[t]; const val = r.ok.length + r.vencendo.length + r.sem.length; const pct = Math.round((100 * val) / ativos.length);
-          const ord = ['ok', 'sem', 'vencendo', 'vencido', 'pendente'];
+        <div class="rdc-pg">${Object.keys(RH_DOC).map((t) => { const T = RH_DOC[t], r = DR[t]; const val = r.ok.length + r.vencendo.length + r.sem.length; const base = val + r.vencido.length; const pct = base ? Math.round((100 * val) / base) : null;
+          const ord = ['ok', 'sem', 'vencendo', 'vencido'];
           return `<div class="rdc-pm" style="--c:${T.c}">
-            <div class="rdc-pmh"><span class="rdc-ic">${ic(T.i)}</span><span class="rdc-tt"><b>${T.l === 'ASO' ? 'ASO em dia' : 'Contratos em dia'}</b><small>${val} de ${ativos.length} colaborador${ativos.length === 1 ? '' : 'es'}</small></span><b class="rdc-pct ${pct >= 90 ? 'ok' : pct >= 70 ? 'mid' : 'low'}">${pct}%</b></div>
+            <div class="rdc-pmh"><span class="rdc-ic">${ic(T.i)}</span><span class="rdc-tt"><b>${T.l === 'ASO' ? 'ASO em dia' : 'Contratos em dia'}</b><small>${base ? `${val} de ${base} com ${T.l === 'ASO' ? 'ASO' : 'contrato'} registrado` : 'nenhum registrado ainda'}</small></span><b class="rdc-pct ${pct == null ? '' : pct >= 90 ? 'ok' : pct >= 70 ? 'mid' : 'low'}">${pct == null ? '—' : pct + '%'}</b></div>
             <div class="rdc-stk">${ord.map((k) => r[k].length ? `<i style="--c:${RH_DOC_ST[k].c};flex:${r[k].length}" title="${RH_DOC_ST[k].l}: ${r[k].length}"></i>` : '').join('')}</div>
-            <div class="rdc-lg">${['vencendo', 'vencido', 'pendente'].map((k) => `<button type="button" data-dl="${t}|${k}" style="--c:${RH_DOC_ST[k].c}" ${r[k].length ? '' : 'class="z"'}><i></i>${RH_DOC_ST[k].l}<b>${r[k].length}</b></button>`).join('')}</div>
+            <div class="rdc-lg">${['vencendo', 'vencido'].map((k) => `<button type="button" data-dl="${t}|${k}" style="--c:${RH_DOC_ST[k].c}" ${r[k].length ? '' : 'class="z"'}><i></i>${RH_DOC_ST[k].l}<b>${r[k].length}</b></button>`).join('')}</div>
           </div>`; }).join('')}</div>`;
       view.appendChild(dsec); Icons.apply(dsec);
       $$('[data-dl]', dsec).forEach((b) => (b.onclick = () => { const [t, k] = b.dataset.dl.split('|'); rhDocLista(t, k, DR[t][k]); }));
@@ -2833,7 +2833,7 @@
     contrato: { l: 'Contrato', i: 'file', dl: 'Início', vl: 'Vencimento', c: '#3FA9F5' },
     aso: { l: 'ASO', i: 'shield', dl: 'Realização', vl: 'Validade', c: '#46D39A' },
   };
-  const RH_DOC_ST = { ok: { l: 'Em dia', cls: 'ok', c: '#46D39A' }, vencendo: { l: 'Vencendo', cls: 'warn', c: '#F5B840' }, vencido: { l: 'Vencido', cls: 'danger', c: '#FF7A7A' }, pendente: { l: 'Pendente', cls: 'neutral', c: '#94A3B8' }, sem: { l: 'Sem vencimento', cls: 'info', c: '#3FA9F5' } };
+  const RH_DOC_ST = { ok: { l: 'Em dia', cls: 'ok', c: '#46D39A' }, vencendo: { l: 'Vencendo', cls: 'warn', c: '#F5B840' }, vencido: { l: 'Vencido', cls: 'danger', c: '#FF7A7A' }, pendente: { l: 'Não registrado', cls: 'neutral', c: '#94A3B8' }, sem: { l: 'Sem vencimento', cls: 'info', c: '#3FA9F5' } };
   const rhDocRec = (id) => Store.find('rhDocs', 'doc_' + id) || null;
   const rhDocDe = (id, tipo) => (rhDocRec(id) || {})[tipo] || {};
   function rhDocSt(id, tipo) {
@@ -2955,8 +2955,15 @@
       body: `${tipo === 'contrato' ? `<div class="form-grid"><div class="field full"><label>Modelo de contrato</label><select name="contrato">${RH_CONTRATOS.map((c) => `<option value="${esc(c)}" ${(u.contrato || 'CLT') === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}</select></div></div>` : ''}
         <div id="rdcW"></div>
         ${hist.length ? `<div class="rdc-hist"><b>${ic('clock')}Versões anteriores</b>${hist.map((h, hi) => `<div class="rdc-hr"><span>${h.data ? fmtDate(h.data) : '—'}${h.venc ? ' → ' + fmtDate(h.venc) : ''}${h.modelo ? ' · ' + esc(h.modelo) : ''}</span><span>${(h.arquivos || []).map((f, fi) => `<button type="button" class="eng-fc" data-hop="${hi}|${fi}">${ic('file')}<span>${esc(f.name)}</span></button>`).join('') || '<small>sem arquivo</small>'}</span></div>`).join('')}</div>` : ''}`,
-      footer: submitFooter(!!s.x.data),
+      footer: (tipo === 'aso' && (s.x.data || (s.x.arquivos || []).length) ? `<button class="btn danger ghost" id="rdcReset" style="margin-right:auto">${ic('x')}Remover ASO</button>` : '') + submitFooter(!!s.x.data),
     });
+    const rs = $('#rdcReset', card);
+    if (rs) rs.onclick = () => confirmDialog(`Remover o ASO de ${esc(u.name.split(' ')[0])}? As datas são zeradas e não haverá mais aviso de vencimento. O registro atual fica guardado em "Versões anteriores".`, () => {
+      const cur = rhDocDe(u.id, 'aso');
+      const hist = (cur.hist || []).concat(cur.data || (cur.arquivos || []).length ? [{ data: cur.data || '', venc: cur.venc || '', arquivos: cur.arquivos || [], em: cur.em || '', removido: new Date().toISOString() }] : []);
+      const rec = rhDocRec(u.id); if (rec) Store.update('rhDocs', rec.id, { aso: { hist, em: new Date().toISOString(), por: (typeof pvMe === 'function' && pvMe()) || '' } });
+      closeModal(); toast('ASO removido'); if (onDone) onDone();
+    }, 'danger');
     card.classList.add('rdc-modal'); card.style.setProperty('--c', S.c);
     const ct = $('[name="contrato"]', card); if (ct) ccSelect(ct, { icon: 'file' });
     const W = rhDocWidget($('#rdcW', card), u.id, { tipos: [tipo], removivel: true });
