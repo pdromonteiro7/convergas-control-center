@@ -2261,6 +2261,7 @@
           <div class="field"><label>Cargo</label><select name="cargoId"><option value="">Selecione</option>${cargos.map((c) => opt(c.id, c.nome + (c.setor ? ' · ' + c.setor : ''), u.cargoId === c.id)).join('')}</select></div>
           <div class="field"><label>Gestor imediato</label><select name="gestorId"><option value="">Sem gestor</option>${pessoas.map((p) => opt(p.id, p.name, u.gestorId === p.id)).join('')}</select></div>
           <div class="field"><label>Tipo de contrato</label><select name="contrato">${RH_CONTRATOS.map((c) => opt(c, c, (u.contrato || 'CLT') === c)).join('')}</select></div>
+          <div class="field" id="rpCnpj" ${(u.contrato || 'CLT') === 'PJ' ? '' : 'hidden'}><label>CNPJ</label><input name="cnpj" value="${esc(editing ? rhCnpj(u.id) : '')}" placeholder="00.000.000/0000-00" inputmode="numeric" autocomplete="off"></div>
           ${field('Data de admissão', 'admissao', u.admissao, 'date')}
           ${field('Validade da CNH', 'cnhValidade', u.cnhValidade, 'date', { hint: '' })}
         </div>
@@ -2274,6 +2275,8 @@
     const ani = $('[name="aniversario"]', card); ani.addEventListener('input', () => { const d = pvDig(ani.value).slice(0, 4); ani.value = d.length > 2 ? d.slice(0, 2) + '/' + d.slice(2) : d; });
     rhMaskDig($('[name="ramal"]', card), 6);
     const cpfI = $('[name="cpf"]', card); cpfI.setAttribute('inputmode', 'numeric'); cpfI.addEventListener('input', () => { cpfI.value = rhMaskCpf(cpfI.value); });
+    const cnpjI = $('[name="cnpj"]', card); cnpjI.addEventListener('input', () => { cnpjI.value = pvMaskCnpj(cnpjI.value); });
+    $('[name="contrato"]', card).addEventListener('change', (e) => { const pj = e.target.value === 'PJ'; $('#rpCnpj', card).hidden = !pj; if (pj) setTimeout(() => cnpjI.focus(), 50); });
     rhLimDates(card, { admissao: [rhAnos(-60), rhAnos(1)], cnhValidade: [rhAnos(-10), rhAnos(15)] });
     const rpD = $('#rpDocs', card); const DW = rpD ? rhDocWidget(rpD, editing ? u.id : null, { admissao: $('[name="admissao"]', card) }) : null;
     $('#saveBtn', card).onclick = async () => {
@@ -2282,6 +2285,8 @@
       if (!editing && !d.sexo) return toast('Selecione o sexo', 'warn');
       if (d.cpf && !rhCpfOk(d.cpf)) return toast('CPF inválido', 'warn');
       if (d.cpf && rhCpfDup(d.cpf, u.id)) return toast('CPF já cadastrado', 'warn');
+      if (d.contrato === 'PJ' && d.cnpj && !pvCnpjOk(d.cnpj)) return toast('CNPJ inválido — confira os 14 dígitos', 'warn');
+      if (d.contrato === 'PJ' && d.cnpj && rhCnpjDup(d.cnpj, u.id)) return toast('CNPJ já cadastrado em outra pessoa', 'warn');
       if (!rhEmailOk(d.email)) return toast('E-mail inválido', 'warn');
       if (d.celular && pvDig(d.celular).length < 10) return toast('Celular incompleto', 'warn');
       const de = rhDateErr(d.admissao, 'Admissão', rhAnos(-60), rhAnos(1)) || rhDateErr(d.cnhValidade, 'Validade da CNH', rhAnos(-10), rhAnos(15)); if (de) return toast(de, 'warn');
@@ -2291,6 +2296,7 @@
       const obj = { name: d.name, email: (d.email || '').toLowerCase(), celular: d.celular, ramal: d.ramal, aniversario: d.aniversario, sexo: d.sexo || u.sexo || '', sector: d.sector || (c && c.setor) || '', cargoId: d.cargoId, role: c ? c.nome : (u.role || ''), gestorId: d.gestorId, contrato: d.contrato || 'CLT', admissao: d.admissao, cnhValidade: d.cnhValidade };
       const saved = editing ? Store.update('team', u.id, obj) : Store.add('team', { ...obj, situacao: 'ativo', vpn: false, engServer: false, machineId: '' });
       if (saved && (d.cpf || (editing && rhCpf(u.id)))) rhSetCpf(saved.id, d.cpf);
+      if (saved && d.contrato === 'PJ' && (d.cnpj || (editing && rhCnpj(u.id)))) rhSetCnpj(saved.id, d.cnpj);
       let falhou = 0;
       if (saved && DW && (DW.mudou() || (editing && rhDocDe(saved.id, 'contrato').data && rhDocDe(saved.id, 'contrato').modelo !== d.contrato))) {
         const sv = $('#saveBtn', card); sv.disabled = true; if (DW.temArquivos()) { sv.innerHTML = `${ic('refresh')}Enviando…`; Icons.apply(sv); }
@@ -2478,7 +2484,7 @@
         <div class="pc-name"><b>${esc(u.name)}</b><span>${esc((c && c.nome) || u.role || 'Sem cargo')}${u.sector ? ' · ' + esc(u.sector) : ''}</span>
           <div class="pc-chips">${rhSitBadge(u)}${(() => { const ii = rhIntDe(u.id); return `<span class="badge ${RH_INT_ST[ii.st].cls} plain">Integração ${ii.st === 'pendente' ? 'pendente' : ii.st === 'ok' ? 'em dia' : ii.st === 'vencendo' ? 'vencendo' : 'vencida'}</span>`; })()}<span class="badge neutral plain">${esc(u.contrato || 'CLT')}</span>${u.sexo ? `<span class="badge neutral plain">${u.sexo === 'F' ? 'Feminino' : 'Masculino'}</span>` : ''}${e ? `<span class="badge info plain">Experiência até ${fmtDate(e.vence)}</span>` : ''}${u.gestorId ? `<span class="badge neutral plain">Gestor: ${esc(rhNome(u.gestorId))}</span>` : ''}</div></div></div>
       <div class="pc-info">
-        ${line('file', rhCpf(u.id) ? 'CPF ' + rhCpf(u.id) : '')}${line('mail', u.email, u.email ? 'mailto:' + u.email : '')}${line('phone', u.celular, u.celular ? 'tel:' + pvDig(u.celular) : '')}
+        ${line('file', rhCpf(u.id) ? 'CPF ' + rhCpf(u.id) : '')}${line('briefcase', rhCnpj(u.id) ? 'CNPJ ' + rhCnpj(u.id) : '')}${line('mail', u.email, u.email ? 'mailto:' + u.email : '')}${line('phone', u.celular, u.celular ? 'tel:' + pvDig(u.celular) : '')}
         ${line('phone', u.ramal ? 'Ramal ' + u.ramal : '')}${line('calendar', u.admissao ? 'Admissão em ' + fmtDate(u.admissao) : '')}
         ${line('sun2', u.aniversario ? 'Aniversário ' + u.aniversario : '')}${line('x', u.situacao === 'desligado' && u.desligamento ? `Desligado em ${fmtDate(u.desligamento)}${u.motivoDesligamento ? ' · ' + u.motivoDesligamento : ''}` : '')}
         ${line('monitor', u.machineId ? 'Máquina ' + u.machineId : '')}
@@ -2813,6 +2819,13 @@
     if (cur) { if (cur.cpf !== v) Store.update('rhDocs', cur.id, { cpf: v }); }
     else if (v) Store.add('rhDocs', { id: 'doc_' + id, colaboradorId: id, cpf: v });
   }
+  const rhCnpj = (id) => { const x = Store.find('rhDocs', 'doc_' + id); return x ? x.cnpj || '' : ''; };
+  function rhSetCnpj(id, cnpj) {
+    const v = cnpj ? pvMaskCnpj(cnpj) : ''; const cur = Store.find('rhDocs', 'doc_' + id);
+    if (cur) { if ((cur.cnpj || '') !== v) Store.update('rhDocs', cur.id, { cnpj: v }); }
+    else if (v) Store.add('rhDocs', { id: 'doc_' + id, colaboradorId: id, cpf: '', cnpj: v });
+  }
+  const rhCnpjDup = (cnpj, exceto) => { const d = pvDig(cnpj); return d && rhList('rhDocs').some((x) => x.colaboradorId !== exceto && pvDig(x.cnpj) === d); };
   const rhCpfDup = (cpf, exceto) => { const d = rhCpfDig(cpf); return d && rhList('rhDocs').some((x) => x.colaboradorId !== exceto && rhCpfDig(x.cpf) === d); };
 
   /* ---------- documentos do colaborador (contrato e ASO) — ficam no registro restrito do RH (rhDocs) ----------
@@ -5562,6 +5575,7 @@
           <div class="field"><label>Cargo</label><select name="cargoId"><option value="">Selecione</option>${cargos.map((c) => opt(c.id, c.nome + (c.setor ? ' · ' + c.setor : ''))).join('')}</select></div>
           <div class="field"><label>Gestor imediato</label><select name="gestorId"><option value="">Sem gestor</option>${ativos.map((p) => opt(p.id, p.name)).join('')}</select></div>
           <div class="field"><label>Tipo de contrato</label><select name="contrato">${RH_CONTRATOS.map((c) => opt(c, c)).join('')}</select></div>
+          <div class="field" id="rmCnpj" hidden><label>CNPJ</label><input name="cnpj" placeholder="00.000.000/0000-00" inputmode="numeric" autocomplete="off"></div>
           ${field('Data de admissão', 'admissao', todayISO(), 'date')}${field('Validade da CNH', 'cnhValidade', '', 'date', { hint: '' })}</div>
           <div class="wz-tip" id="rmExp">${ic('clock')}<span></span></div>
           ${Perm.podeGravar('rhDocs') ? `<div class="form-sec">${ic('lock')}Documentos do colaborador</div><div id="rmDocs"></div>` : ''}`,
@@ -5600,6 +5614,8 @@
       const cg = $('[name="cargoId"]', w); cg.addEventListener('change', () => { const c = rhCargo(cg.value); const st = $('[name="sector"]', w); if (c && c.setor && !st.value) { st.value = c.setor; st.dispatchEvent(new Event('change')); } });
       const expTip = () => { const d = $('[name="admissao"]', w).value, ct = $('[name="contrato"]', w).value; $('#rmExp span', w).innerHTML = ct === 'CLT' && d ? `Experiência: 1º período até <b>${fmtDate(addDays(d, 44))}</b> e 2º até <b>${fmtDate(addDays(d, 89))}</b>. O painel avisa antes de cada data.` : 'Sem contrato de experiência para este tipo de contrato.'; };
       $('[name="admissao"]', w).addEventListener('change', expTip); $('[name="contrato"]', w).addEventListener('change', expTip); expTip();
+      const cnA = $('[name="cnpj"]', w); cnA.addEventListener('input', () => { cnA.value = pvMaskCnpj(cnA.value); });
+      $('[name="contrato"]', w).addEventListener('change', (e) => { $('#rmCnpj', w).hidden = e.target.value !== 'PJ'; });
     } else {
       $$('#rmPpl .rh-pk-p', w).forEach((b) => (b.onclick = () => { colab = b.dataset.id; $$('#rmPpl .rh-pk-p', w).forEach((x) => x.classList.toggle('on', x === b)); }));
       $('#rmQ', w).oninput = (e) => { const q = e.target.value.toLowerCase(); $$('#rmPpl .rh-pk-p', w).forEach((b) => (b.hidden = q && !b.textContent.toLowerCase().includes(q))); };
@@ -5615,6 +5631,7 @@
         if (adm && i === 0) { const c = pvDig($('[name="celular"]', w).value); if (c && c.length < 10) { shake($('[name="celular"]', w)); toast('Celular incompleto', 'warn'); return false; } }
         if (adm && i === 0) { const a = $('[name="aniversario"]', w).value; if (a && !/^(0[1-9]|[12]\d|3[01])\/(0[1-9]|1[0-2])$/.test(a)) { shake($('[name="aniversario"]', w)); toast('Aniversário no formato dd/mm', 'warn'); return false; } }
         if (adm && i === 1 && !$('[name="admissao"]', w).value) { toast('Informe a data de admissão', 'warn'); return false; }
+        if (adm && i === 1 && $('[name="contrato"]', w).value === 'PJ') { const cn = $('[name="cnpj"]', w).value; if (cn && !pvCnpjOk(cn)) { shake($('[name="cnpj"]', w)); toast('CNPJ inválido — confira os 14 dígitos', 'warn'); return false; } if (cn && rhCnpjDup(cn)) { toast('CNPJ já cadastrado em outra pessoa', 'warn'); return false; } }
         if (adm && i === 1) { const e = rhDateErr($('[name="admissao"]', w).value, 'Admissão', rhAnos(-60), rhAnos(1)) || rhDateErr($('[name="cnhValidade"]', w).value, 'Validade da CNH', rhAnos(-10), rhAnos(15)); if (e) { toast(e, 'warn'); return false; } }
         if (!adm && i === 0 && !colab) { shake($('#rmPpl', w)); toast('Escolha o colaborador', 'warn'); return false; }
         if (!adm && i === 1 && !$('[name="data"]', w).value) { toast('Informe a data', 'warn'); return false; }
@@ -5650,7 +5667,7 @@
         }
         if (i === 3) {
           const list = ckList;
-          $('#rmRev', w).innerHTML = (adm ? rev([['Nome', d.name], ['CPF', d.cpf], ['Sexo', { M: 'Masculino', F: 'Feminino' }[d.sexo] || ''], ['E-mail', d.email], ['Celular', d.celular], ['Setor', d.sector], ['Cargo', (rhCargo(d.cargoId) || {}).nome], ['Gestor', d.gestorId ? rhNome(d.gestorId) : ''], ['Contrato', d.contrato], ['Admissão', fmtDate(d.admissao)]])
+          $('#rmRev', w).innerHTML = (adm ? rev([['Nome', d.name], ['CPF', d.cpf], ['Sexo', { M: 'Masculino', F: 'Feminino' }[d.sexo] || ''], ['E-mail', d.email], ['Celular', d.celular], ['Setor', d.sector], ['Cargo', (rhCargo(d.cargoId) || {}).nome], ['Gestor', d.gestorId ? rhNome(d.gestorId) : ''], ['Contrato', d.contrato], ['CNPJ', d.contrato === 'PJ' ? d.cnpj : ''], ['Admissão', fmtDate(d.admissao)]])
             : rev([['Colaborador', rhNome(colab)], ['Último dia', fmtDate(d.data)], ['Motivo', d.motivo], ['Aviso prévio', d.aviso], ['Observações', d.obs]]))
             + `<div class="rh-rev-ck"><b>Checklist</b><span>${ck.size + devOk.size} de ${list.length + devItems.length} itens feitos${devItems.length ? ` · ${devOk.size}/${devItems.length} itens recolhidos` : ''}</span><div class="qband-bar"><i style="--w:${(100 * (ck.size + devOk.size)) / (list.length + devItems.length)}%;--c:#46D39A;width:${(100 * (ck.size + devOk.size)) / (list.length + devItems.length)}%"></i></div></div>`;
         }
@@ -5663,7 +5680,7 @@
         if (adm) {
           const c = rhCargo(d.cargoId);
           const p = Store.add('team', { name: d.name, email: (d.email || '').toLowerCase(), celular: d.celular, ramal: d.ramal, aniversario: d.aniversario, sexo: d.sexo, sector: d.sector || (c && c.setor) || '', cargoId: d.cargoId, role: c ? c.nome : '', gestorId: d.gestorId, contrato: d.contrato || 'CLT', admissao: d.admissao, cnhValidade: d.cnhValidade, situacao: 'ativo', vpn: false, engServer: false, machineId: '' });
-          pid = p.id; rhSetCpf(pid, d.cpf);
+          pid = p.id; rhSetCpf(pid, d.cpf); if (d.contrato === 'PJ' && d.cnpj) rhSetCnpj(pid, d.cnpj);
           if (DWa && DWa.mudou() && !DWa.erro()) DWa.salvar(pid, { contrato: { modelo: d.contrato || 'CLT' } }).then((f) => { if (f) toast(`${f} arquivo(s) não subiram agora; o sistema reenvia sozinho`, 'warn'); });
           Store.add('rhMovs', { tipo: 'admissao', colaboradorId: pid, nome: d.name, data: d.admissao, checklist, status, criadoEm: new Date().toISOString() });
         } else {
