@@ -15,6 +15,11 @@ _shot/
 # Conteúdo estático pesado (PDFs de certificados) — vive no PC, servido pelo app
 assets/certs/
 
+# Dados/segredos locais (carga RH: CPF/CNPJ, service_role key) — nunca commitar
+*.local.json
+*.local.env
+scripts/.secrets*
+
 # Sistema
 Thumbs.db
 .DS_Store
