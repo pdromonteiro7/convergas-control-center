@@ -10880,6 +10880,7 @@
     const h = new Date().getHours();
     const greet = $('#homeGreet'); if (greet) greet.textContent = h < 5 ? 'Boa noite' : h < 12 ? 'Bom dia' : h < 18 ? 'Boa tarde' : 'Boa noite';
     homeClock();
+    if (HX.remeasure) HX.remeasure(); // roda recém-montada: o handler remede o retângulo no próximo movimento
     hxIntro();
   }
 
@@ -10977,28 +10978,46 @@
     setTimeout(() => { HX.leaving = false; selectWheel(a); }, hxReduce() ? 0 : 420);
   }
 
-  // seleção pelo ângulo do cursor em relação ao centro da roda (como um menu radial)
+  // seleção pelo ângulo do cursor em relação ao centro da roda (como um menu radial).
+  // o cursor dispara centenas de eventos por segundo; aqui a gente só guarda a posição e
+  // processa uma vez por quadro (requestAnimationFrame) usando o retângulo da roda em cache —
+  // assim não há leitura de layout (getBoundingClientRect) a cada pixel nem repintura do brilho
+  // fora de sincronia com a tela. É o que tira o "input lag" sem mexer no visual.
   (function hxPointer() {
     const stage = $('#homeStage'); if (!stage) return;
+    const scr = $('#homeScreen');
+    let rect = null, px = 0, py = 0, isMouse = false, raf = 0;
+    const measure = () => { const w = $('#wheelMount'); rect = w ? w.getBoundingClientRect() : null; };
+    HX.remeasure = () => { rect = null; }; // a Home refaz a roda / a janela muda: mede de novo no próximo movimento
+    window.addEventListener('resize', HX.remeasure, { passive: true });
+    stage.addEventListener('scroll', HX.remeasure, { passive: true });
+    const frame = () => {
+      raf = 0;
+      if (isMouse) {
+        if (!rect) measure(); // a medição (rara) vem antes de qualquer escrita: não força reflow
+        if (rect && rect.width) {
+          const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+          const dx = px - cx, dy = py - cy, dist = Math.hypot(dx, dy);
+          if (dist >= rect.width * 0.27 && dist <= rect.width * 0.62) { // núcleo e fora da roda não mudam a seleção
+            const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
+            hxSelect(Math.round(ang / (360 / HOME_AREAS.length)));
+          }
+        }
+      }
+      if (scr) { scr.style.setProperty('--mx', px + 'px'); scr.style.setProperty('--my', py + 'px'); } // escrita por último
+    };
     stage.addEventListener('pointermove', (e) => {
-      const scr = $('#homeScreen'); if (scr) { scr.style.setProperty('--mx', e.clientX + 'px'); scr.style.setProperty('--my', e.clientY + 'px'); }
-      if (e.pointerType !== 'mouse') return;
-      HX.touch = false;
-      const w = $('#wheelMount'); if (!w) return;
-      const r = w.getBoundingClientRect();
-      const cx = r.left + r.width / 2, cy = r.top + r.height / 2;
-      const dx = e.clientX - cx, dy = e.clientY - cy, dist = Math.hypot(dx, dy);
-      if (dist < r.width * 0.27 || dist > r.width * 0.62) return; // núcleo e fora da roda não mudam a seleção
-      const ang = (Math.atan2(dx, -dy) * 180 / Math.PI + 360) % 360;
-      hxSelect(Math.round(ang / (360 / HOME_AREAS.length)));
-    });
+      px = e.clientX; py = e.clientY; isMouse = e.pointerType === 'mouse';
+      if (isMouse) HX.touch = false;
+      if (!raf) raf = requestAnimationFrame(frame);
+    }, { passive: true });
     stage.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') HX.touch = true; });
     stage.addEventListener('click', (e) => {
       if (e.target.closest('.hx-node, .hx-hub')) return;
-      const w = $('#wheelMount'); if (!w || HX.sel < 0 || HX.touch) return;
-      const r = w.getBoundingClientRect();
-      const d = Math.hypot(e.clientX - (r.left + r.width / 2), e.clientY - (r.top + r.height / 2));
-      if (d > r.width * 0.27 && d < r.width * 0.55) hxEnter();
+      if (HX.sel < 0 || HX.touch) return;
+      if (!rect) measure(); if (!rect) return;
+      const d = Math.hypot(e.clientX - (rect.left + rect.width / 2), e.clientY - (rect.top + rect.height / 2));
+      if (d > rect.width * 0.27 && d < rect.width * 0.55) hxEnter();
     });
   })();
   document.addEventListener('keydown', (e) => {
